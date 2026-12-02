@@ -1440,8 +1440,6 @@ class Worker:
                 set_git_alternates(subproject_top)
                 # Save a list of files that were intentionally removed in the generated
                 # project to avoid recreating them during the update.
-                # Files listed in `skip_if_exists` should only be skipped if they exist.
-                # They should even be recreated if deleted intentionally.
                 files_removed = [
                     path
                     for path in split_nul(
@@ -1456,7 +1454,6 @@ class Worker:
                         )
                     )
                     if not (subproject_top / path).exists()
-                    and not self.match_skip(Path(path))
                 ]
             # Clear last answers cache to load possible answers migration, if
             # skip_answered flag is not set
@@ -1476,6 +1473,12 @@ class Worker:
                 current_worker.run_copy()
                 self.answers = current_worker.answers
                 self.answers.external = self._external_data()
+            # Skip patterns must use the answers loaded or migrated during the update.
+            files_removed = [
+                path
+                for path in files_removed
+                if not self.match_skip(Path(path).relative_to(subproject_subdir))
+            ]
             # Don't regenerate intentionally deleted paths
             for filename in files_removed:
                 (subproject_top / filename).unlink(missing_ok=True)
