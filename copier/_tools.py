@@ -250,10 +250,11 @@ def set_git_alternates(*repos: Path, path: Path = Path()) -> None:
 
 def scantree(path: str, follow_symlinks: bool) -> Iterator[os.DirEntry[str]]:
     """A recursive extension of `os.scandir`."""
-    for entry in os.scandir(path):
-        yield entry
-        if entry.is_dir(follow_symlinks=follow_symlinks):
-            yield from scantree(entry.path, follow_symlinks)
+    with os.scandir(path) as entries:
+        for entry in entries:
+            yield entry
+            if entry.is_dir(follow_symlinks=follow_symlinks):
+                yield from scantree(entry.path, follow_symlinks)
 
 
 _T = TypeVar("_T")
