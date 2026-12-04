@@ -182,12 +182,25 @@ def get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:
     # See:
     # - https://github.com/copier-org/copier/issues/2589
     # - https://stackoverflow.com/q/59981939
-    if isinstance(url, _PathStr):
+    if isinstance(url, _PathStr) or not _is_remote(url):
         url = Path(url).resolve().as_posix()
     git = get_git()
+    # Run `git ls-remote` outside any enclosing repository so that local
+    # `.git/config` settings (such as `http.<url>.extraheader` persisted by
+    # `actions/checkout`) do not interfere with remote authentication.
+    #
+    # See: https://github.com/copier-org/copier/issues/2559
+    with TemporaryDirectory(
+        prefix=f"{__name__}.get_latest_tag.", ignore_cleanup_errors=True
+    ) as tmp:
+        tmp_path = Path(tmp).resolve()
+        with local.cwd(tmp_path):
+            ls_remote = git.with_env(GIT_CEILING_DIRECTORIES=str(tmp_path.parent))(
+                "ls-remote", "--tags", "--refs", "--", url
+            )
     all_tags = (
         tag.split("\t", 1)[1].removeprefix("refs/tags/")
-        for tag in git("ls-remote", "--tags", "--refs", "--", url).splitlines()
+        for tag in ls_remote.splitlines()
     )
     all_tags = (tag for tag in all_tags if valid_version(tag))
     if not use_prereleases:
