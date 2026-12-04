@@ -1,8 +1,10 @@
+import gc
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 import pytest
@@ -206,3 +208,17 @@ def test_cleanup_does_not_mask_render_error(tmp_path: Path) -> None:
         copier.run_copy(str(src), dst, quiet=True)
 
     assert not dst.exists()
+
+
+def test_render_error_leaves_no_directory_open(tmp_path: Path) -> None:
+    """A render that fails partway through the template closes its directory scans."""
+    src = tmp_path / "src"
+    build_file_tree({src / "a.txt.jinja": "{{ not_a_question.value }}"})
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(UndefinedError):
+            copier.run_copy(str(src), tmp_path / "dst", quiet=True)
+        gc.collect()
+
+    assert not [w for w in caught if issubclass(w.category, ResourceWarning)]
