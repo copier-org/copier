@@ -277,3 +277,24 @@ def test_raise_multiple_yield_tags(tmp_path_factory: pytest.TempPathFactory) -> 
             defaults=True,
             overwrite=True,
         )
+
+
+def test_same_folder_loop_in_sibling_folders(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    loop = "{% yield item from strings %}{{ item }}{% endyield %}"
+    build_file_tree(
+        {
+            src / "copier.yml": "",
+            src / "one" / loop / "file.txt": "",
+            src / "two" / loop / "file.txt": "",
+        }
+    )
+    copier.run_copy(str(src), dst, data={"strings": ["a", "b"]}, defaults=True)
+    assert sorted(p.relative_to(dst).as_posix() for p in dst.rglob("*.txt")) == [
+        "one/a/file.txt",
+        "one/b/file.txt",
+        "two/a/file.txt",
+        "two/b/file.txt",
+    ]
