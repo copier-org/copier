@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import field, replace
 from filecmp import dircmp
 from fnmatch import fnmatchcase
-from functools import cached_property, partial, wraps
+from functools import cache, cached_property, partial, wraps
 from itertools import chain
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from shutil import rmtree
@@ -33,6 +33,7 @@ from typing import (
 )
 from unicodedata import normalize
 
+from jinja2 import Template as JinjaTemplate
 from jinja2.exceptions import TemplateError
 from jinja2.utils import import_string
 from packaging.version import Version
@@ -697,13 +698,18 @@ class Worker:
         3. Copier default.
         """
         path = self.answers_file or self.template.answers_relpath
-        template = self.jinja_env.from_string(str(path))
+        template = self._compile_string(str(path))
         # HACK: Override `_copier_conf.answers_file` in the render context to
         # avoid infinite recursion when accessing it in a Jinja context hook via
         # `copier-templates-extensions`.
         context = self._render_context()
         context["_copier_conf"]["answers_file"] = ""
         return Path(template.render(**context))
+
+    @cached_property
+    def _compile_string(self) -> Callable[[str], JinjaTemplate]:
+        """Compile each template string only once."""
+        return cache(self.jinja_env.from_string)
 
     @cached_property
     def all_exclusions(self) -> Sequence[str]:
@@ -874,10 +880,12 @@ class Worker:
                 # suffix is empty, fallback to copy
                 new_content = src_abspath.read_bytes()
             else:
+                ctx = get_yield_context(self.jinja_env)
+                ctx.yield_name = ctx.yield_iterable = None
                 new_content = tpl.render(
                     **self._render_context(), **(extra_context or {})
                 ).encode()
-                if get_yield_context(self.jinja_env).yield_name:
+                if ctx.yield_name:
                     raise YieldTagInFileError(
                         f"File {src_relpath} contains a yield tag, but it is not allowed."
                     )
@@ -930,6 +938,18 @@ class Worker:
             if is_git_available():
                 self._sync_git_index_executable_bit(dst_relpath, src_mode)
 
+    @cached_property
+    def _git_ignores_file_mode(self) -> bool:
+        """Check whether `core.fileMode` is `false` for the destination."""
+        git = get_git(context_dir=self.subproject.local_abspath)
+        try:
+            # `--type=bool` normalizes truthy/falsy spellings to `true`/`false`.
+            # Exits 1 if the key is unset, where the unix default is `true`.
+            setting = git("config", "--type=bool", "--get", "core.fileMode")
+        except ProcessExecutionError:
+            return False
+        return setting.strip() == "false"
+
     def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
         """Propagate executable-bit changes to the destination's git index.
 
@@ -966,22 +986,11 @@ class Worker:
             SHA only, leaving the rest of the entry (and therefore the
             conflict-reconstruction flow) untouched.
         """
-        subproject_root = self.subproject.local_abspath
-        git = get_git(context_dir=subproject_root)
-        try:
-            # ``--type=bool`` normalizes truthy/falsy spellings to
-            # ``true``/``false``.  Exits 1 if the key is unset.
-            file_mode_setting = git(
-                "config", "--type=bool", "--get", "core.fileMode"
-            ).strip()
-        except ProcessExecutionError:
-            # Not a git repo, or ``core.fileMode`` is unset — unix default
-            # is ``true``, so plain ``chmod`` is enough; nothing to do.
-            return
-        if file_mode_setting != "false":
+        if not self._git_ignores_file_mode:
             # git will pick up the plain on-disk ``chmod`` from
             # :meth:`_render_file`; no index manipulation needed.
             return
+        git = get_git(context_dir=self.subproject.local_abspath)
         try:
             # TODO: simplify with ``--format %(objectmode)`` once the
             # minimum git version is raised to 2.38+ (--format cannot be
@@ -1197,7 +1206,10 @@ class Worker:
             extra_context:
                 Additional variables to use for rendering the template.
         """
-        tpl = self.jinja_env.from_string(string)
+        tpl = self._compile_string(string)
+        # Compiling resets the yield context, so a cached template must reset it too.
+        ctx = get_yield_context(self.jinja_env)
+        ctx.yield_name = ctx.yield_iterable = None
         return tpl.render(**self._render_context(), **(extra_context or {}))
 
     def _render_value(
