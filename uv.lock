@@ -422,7 +422,7 @@ dev = [
     { name = "types-pyyaml", specifier = "==6.0.12.20260906" },
 ]
 docs = [
-    { name = "markdown-exec", specifier = "==1.12.5" },
+    { name = "markdown-exec", specifier = "==1.14.1" },
     { name = "mkdocs-material", specifier = "==9.7.7" },
     { name = "mkdocs-redirects", specifier = "==1.2.3" },
     { name = "mkdocstrings", extras = ["python"], specifier = "==1.0.8" },
@@ -857,15 +857,15 @@ wheels = [
 
 [[package]]
 name = "markdown-exec"
-version = "1.12.5"
+version = "1.14.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "markupsafe" },
     { name = "pymdown-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/42/df/8f91f64f25aabdbe5d1fbfe6aedec4cd0d3d15f9761799dbd7a1c6ef8b4b/markdown_exec-1.12.5.tar.gz", hash = "sha256:f1546befc436da8bd5aacf82ce241fbee40611c7251a3e71d3280aba23b1403d", size = 82344, upload-time = "2026-10-14T10:33:28.004Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/8c/7e7414386b6c29efe86a74da5465bf947a965c75e3eb5ee55e2a67ceace7/markdown_exec-1.14.1.tar.gz", hash = "sha256:72fe4f689dd353edebb620d8bbd57089cb511e7a0595bea36920a9647f8aa55e", size = 90300, upload-time = "2026-12-08T14:54:12.714Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6c/12/df1cca72a7520b9384eac66ebd1d75fbd6810549735243338587f6b7a904/markdown_exec-1.12.5-py3-none-any.whl", hash = "sha256:a0d73755b90e712b3324b189bff39327f3e2800f1e024b04ed353c000fc3b48e", size = 55080, upload-time = "2026-10-14T10:33:26.718Z" },
+    { url = "https://files.pythonhosted.org/packages/68/af/3513528f7f731e3f731580d8b6668d67c76d4f4eefee532711bd044e5fd0/markdown_exec-1.14.1-py3-none-any.whl", hash = "sha256:e89dd66086bb2156d10185b43c59a8017c8913c3a7b30498735c69092a6892f4", size = 58233, upload-time = "2026-12-08T14:54:11.635Z" },
 ]
 
 [[package]]
