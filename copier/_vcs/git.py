@@ -1,27 +1,32 @@
-"""Utilities related to VCS."""
+"""Git backend for :mod:`copier._vcs`."""
 
 from __future__ import annotations
 
 import os
 import re
 import sys
+from collections.abc import Mapping
 from contextlib import suppress
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import final
 from urllib.parse import urlsplit, urlunsplit
 from warnings import warn
 
 from packaging import version
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 from platformdirs import user_cache_dir
 from plumbum import TF, CommandNotFound, ProcessExecutionError, colors, local
 from plumbum.commands.base import BaseCommand
 
-from ._tools import handle_remove_readonly
-from ._types import OptBool, OptStrOrPath, StrOrPath
-from .errors import DirtyLocalWarning, ShallowCloneWarning
+from .._tools import handle_remove_readonly, split_nul
+from .._types import OptBool, OptStrOrPath, StrOrPath
+from ..errors import DirtyLocalWarning, ShallowCloneWarning
+from .base import VCSBackend, register_backend
+
+__all__ = ["GitBackend"]
 
 GIT_USER_NAME = "Copier"
 GIT_USER_EMAIL = "copier@copier"
@@ -513,6 +518,134 @@ def valid_version(version_: str) -> bool:
     """
     try:
         version.parse(version_)
-    except InvalidVersion:
+    except version.InvalidVersion:
         return False
     return True
+
+
+@final
+@register_backend
+class GitBackend(VCSBackend):
+    """Git implementation of the :class:`copier._vcs.base.VCSBackend` interface."""
+
+    name = "git"
+
+    @classmethod
+    def is_available(cls) -> bool:
+        return is_git_available()
+
+    @classmethod
+    def get_repo(cls, url: str) -> str | None:
+        return get_repo(url)
+
+    @classmethod
+    def get_latest_tag(cls, url: str, use_prereleases: OptBool = False) -> str:
+        return get_latest_tag(url, use_prereleases)
+
+    @classmethod
+    def clone(cls, url: str, ref: str = "HEAD", location: str | None = None) -> str:
+        return clone(url, ref, location)
+
+    @classmethod
+    def is_in_repo(cls, path: StrOrPath) -> bool:
+        return is_in_git_repo(path)
+
+    def commit(self, path: StrOrPath) -> str | None:
+        return get_git(path)("describe", "--tags", "--always").strip()
+
+    def commit_hash(self, path: StrOrPath) -> str | None:
+        return get_git(path)("rev-parse", "HEAD").strip()
+
+    def version(self, path: StrOrPath) -> Version | None:
+        from ._version import git_version
+
+        return git_version(path, self.commit(path))
+
+    def index_modes(self, path: StrOrPath) -> Mapping[PurePosixPath, int]:
+        return git_index_modes(path)
+
+    def is_dirty(self, path: StrOrPath) -> bool:
+        return bool(get_git(path)("status", "--porcelain", "--", str(path)).strip())
+
+    def capture_snapshot(self, path: StrOrPath) -> str:
+        with local.cwd(path):
+            return get_git()("write-tree").strip()
+
+    def is_file_tracked(self, path: StrOrPath, relpath: str) -> bool:
+        return bool(get_git(path)("ls-files", "--stage", "--", relpath).strip())
+
+    def sync_executable_bit(
+        self, path: StrOrPath, relpath: str, executable: bool
+    ) -> None:
+        if not is_git_available():
+            return
+        if not git_ignores_file_mode(path):
+            # git will pick up the plain on-disk ``chmod`` from
+            # :meth:`_render_file`; no index manipulation needed.
+            return
+        git = get_git(context_dir=path)
+        try:
+            # TODO: simplify with ``--format %(objectmode)`` once the
+            # minimum git version is raised to 2.38+ (--format cannot be
+            # combined with --stage; see git-ls-files(1)).
+            result = git("ls-files", "--stage", "--", relpath).strip()
+        except ProcessExecutionError:
+            # git can't read the index — fall back to a silent no-op.
+            return
+        if not result:
+            # File is not tracked yet; nothing to update.
+            return
+        # Format: "<mode> <sha> <stage>\t<path>"
+        meta = result.split("\t", 1)[0].split()
+        current_index_mode = int(meta[0], 8)
+        current_index_sha = meta[1]
+        current_executable = bool(current_index_mode & 0o111)
+        if executable == current_executable:
+            return
+        new_mode = "100755" if executable else "100644"
+        try:
+            # ``--cacheinfo`` rewrites the entry's mode on the *existing*
+            # blob SHA. Unlike ``--chmod``, it does NOT re-read the
+            # working tree or restage its content.
+            git(
+                "update-index",
+                "--cacheinfo",
+                f"{new_mode},{current_index_sha},{relpath}",
+            )
+        except (OSError, ProcessExecutionError):
+            # git not installed, or some other unrelated git failure
+            # — silently fall back so we never break the render path.
+            pass
+
+
+def git_ignores_file_mode(path: StrOrPath) -> bool:
+    """Tell whether `core.fileMode` is `false` for the repository at `path`."""
+    git = get_git(context_dir=path)
+    try:
+        # ``--type=bool`` normalizes truthy/falsy spellings to `true`/`false`.
+        # Exits 1 if the key is unset, where the unix default is `true`.
+        setting = git("config", "--type=bool", "--get", "core.fileMode")
+    except ProcessExecutionError:
+        return False
+    return setting.strip() == "false"
+
+
+def git_index_modes(path: StrOrPath) -> Mapping[PurePosixPath, int]:
+    """Read file modes from a git index, keyed by POSIX path."""
+    try:
+        git = get_git(context_dir=path)
+        # TODO: simplify with ``--format`` once the minimum git
+        # version is raised to 2.38+ (--format cannot be combined
+        # with --stage; see git-ls-files(1)).
+        raw = git("ls-files", "-z", "--stage")
+    except (OSError, ProcessExecutionError):
+        return {}
+    modes: dict[PurePosixPath, int] = {}
+    for line in split_nul(raw):
+        # Format: "<mode> <sha> <stage>\t<path>"
+        if "\t" not in line:
+            continue
+        meta, path_ = line.split("\t", 1)
+        mode_str = meta.split(" ", 1)[0]
+        modes[PurePosixPath(path_)] = int(mode_str, 8)
+    return modes

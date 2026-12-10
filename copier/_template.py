@@ -12,28 +12,18 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 from shutil import rmtree
 from tempfile import mkdtemp
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from warnings import warn
 
-import dunamai
-import packaging.version
 import yaml
 from funcy import lflatten
 from packaging.version import Version, parse
-from plumbum.commands.processes import ProcessExecutionError
-from plumbum.machines import local
 from pydantic.dataclasses import dataclass
 
-from ._tools import copier_version, handle_remove_readonly, split_nul
+from ._tools import copier_version, handle_remove_readonly
 from ._types import AnyByStrDict, VCSTypes
-from ._vcs import (
-    CLONE_PREFIX,
-    clone,
-    get_git,
-    get_latest_tag,
-    get_repo,
-    is_git_available,
-)
+from ._vcs import CLONE_PREFIX, VCSBackend, backend_for
+from ._vcs.git import get_repo
 from .errors import (
     ForbiddenPathError,
     InvalidConfigFileError,
@@ -296,16 +286,18 @@ class Template:
     @cached_property
     def commit(self) -> str | None:
         """If the template is VCS-tracked, get its commit description."""
-        if self.vcs == "git":
-            return get_git(self.local_abspath)("describe", "--tags", "--always").strip()
-        return None
+        vcs = self.vcs
+        if vcs is None:
+            return None
+        return backend_for(vcs).commit(self.local_abspath)
 
     @cached_property
     def commit_hash(self) -> str | None:
         """If the template is VCS-tracked, get its commit full hash."""
-        if self.vcs == "git":
-            return get_git(self.local_abspath)("rev-parse", "HEAD").strip()
-        return None
+        vcs = self.vcs
+        if vcs is None:
+            return None
+        return backend_for(vcs).commit_hash(self.local_abspath)
 
     @cached_property
     def config_data(self) -> AnyByStrDict:
@@ -579,12 +571,14 @@ class Template:
         Dirty changes for local VCS-tracked templates will be copied.
         """
         result = Path(self.url)
-        if self.vcs == "git":
+        if self.vcs:
+            backend = backend_for(self.vcs)
             self._temp_clone_path = Path(mkdtemp(prefix=CLONE_PREFIX))
             result = Path(
-                clone(
+                backend.clone(
                     self.url_expanded,
-                    self.ref or get_latest_tag(self.url_expanded, self.use_prereleases),
+                    self.ref
+                    or backend.get_latest_tag(self.url_expanded, self.use_prereleases),
                     location=str(self._temp_clone_path),
                 )
             )
@@ -610,29 +604,14 @@ class Template:
         (as committed by the template author) should consult this
         mapping before falling back to ``Path.stat().st_mode``.
 
-        Returns an empty mapping when the template is not a git
-        checkout, when git is unavailable, or when git fails for any
-        other reason — callers must be ready to fall back.
+        Returns an empty mapping when the template is not a VCS checkout,
+        when the VCS tool is unavailable, or when it fails for any other
+        reason — callers must be ready to fall back.
         """
-        if self.vcs != "git":
+        vcs = self.vcs
+        if vcs is None:
             return {}
-        try:
-            git = get_git(context_dir=self.local_abspath)
-            # TODO: simplify with ``--format`` once the minimum git
-            # version is raised to 2.38+ (--format cannot be combined
-            # with --stage; see git-ls-files(1)).
-            raw = git("ls-files", "-z", "--stage")
-        except (OSError, ProcessExecutionError):
-            return {}
-        modes: dict[PurePosixPath, int] = {}
-        for line in split_nul(raw):
-            # Format: "<mode> <sha> <stage>\t<path>"
-            if "\t" not in line:
-                continue
-            meta, path = line.split("\t", 1)
-            mode_str = meta.split(" ", 1)[0]
-            modes[PurePosixPath(path)] = int(mode_str, 8)
-        return modes
+        return backend_for(vcs).index_modes(self.local_abspath)
 
     @cached_property
     def url_expanded(self) -> str:
@@ -647,43 +626,16 @@ class Template:
     @cached_property
     def version(self) -> Version | None:
         """PEP440-compliant version object."""
-        if self.vcs != "git" or not self.commit:
+        vcs = self.vcs
+        if vcs is None:
             return None
-        try:
-            with local.cwd(self.local_abspath):
-                # Leverage dunamai by default; usually it gets best results.
-                # `dunamai.Version.from_git` needs `Pattern.DefaultUnprefixed`
-                # to be PEP440 compliant on version reading
-                version = dunamai.Version.from_git(
-                    pattern=dunamai.Pattern.DefaultUnprefixed
-                )
-                distance, commit = version.distance, version.commit
-                # Dunamai folds the commit distance into the version number
-                # (e.g. `.dev<N + distance>`), which doesn't preserve the order
-                # of tags. Serialize the tag only and keep the distance in the
-                # local version label, which sorts right after the tag's version
-                # and before any later tag's.
-                version.distance = 0
-                tag_version = version.serialize(style=dunamai.Style.Pep440)
-                return Version(
-                    f"{tag_version}+{distance}.g{commit}" if distance else tag_version
-                )
-        except ValueError:
-            # A fully descriptive commit can be easily detected converted into a
-            # PEP440 version, because it has the format "<tag>-<count>-g<hash>"
-            if re.match(r"^.+-\d+-g\w+$", self.commit):
-                base, count, git_hash = self.commit.rsplit("-", 2)
-                return Version(f"{base}+{count}.{git_hash}")
-        # If we get here, the commit string is a tag
-        try:
-            return Version(self.commit)
-        except packaging.version.InvalidVersion:
-            # appears to not be a version
-            return None
+        return backend_for(vcs).version(self.local_abspath)
 
     @cached_property
     def vcs(self) -> VCSTypes | None:
         """Get VCS system used by the template, if any."""
-        if is_git_available() and get_repo(self.url):
-            return "git"
+        for name in VCSBackend.registry_names():
+            backend = backend_for(name)
+            if backend.is_available() and backend.get_repo(self.url):
+                return cast(VCSTypes, name)
         return None
