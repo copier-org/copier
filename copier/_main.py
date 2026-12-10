@@ -1530,7 +1530,19 @@ class Worker:
                     git("add", "--force", "--", filename)
                 self._git_commit("add new empty files")
                 # Extract diff between temporary destination and real
-                # destination
+                # destination, limited to paths produced by the old or new
+                # render. Files the template never renders cannot take a
+                # hunk anyway, and including them can make the patch too
+                # large for `git apply`, which then refuses it as a whole.
+                # Fixes #2954.
+                rendered_paths = {
+                    str(rel)
+                    for root in (old_copy, new_copy)
+                    for entry in scantree(str(root), follow_symlinks=False)
+                    if entry.is_file() or entry.is_symlink()
+                    for rel in [Path(entry.path).relative_to(root)]
+                    if rel.parts[0] != ".git"
+                }
                 diff_cmd = git[
                     "diff-tree",
                     f"--unified={self.context_lines}",
@@ -1560,14 +1572,18 @@ class Worker:
                     if self.match_skip(Path(f).relative_to(subproject_subdir))
                 ]
                 try:
-                    diff = diff_cmd("--inter-hunk-context=-1")
+                    diff = diff_cmd(
+                        "--inter-hunk-context=-1", "--", *sorted(rendered_paths)
+                    )
                 except ProcessExecutionError:
                     print(
                         colors.warn
                         | "Make sure Git >= 2.24 is installed to improve updates.",
                         file=sys.stderr,
                     )
-                    diff = diff_cmd("--inter-hunk-context=0")
+                    diff = diff_cmd(
+                        "--inter-hunk-context=0", "--", *sorted(rendered_paths)
+                    )
             compared = dircmp(old_copy, new_copy)
             # Try to apply cached diff into final destination
             with local.cwd(subproject_top):
@@ -1592,7 +1608,15 @@ class Worker:
                         if (Path(new_copy) / filepath).exists():
                             continue
                         apply_cmd = apply_cmd[f"--exclude={escape_git_path(filepath)}"]
-                (apply_cmd << diff)(retcode=None)
+                retcode, _stdout, stderr = (apply_cmd << diff).run(retcode=None)
+                if diff.strip():
+                    has_rejections = any(
+                        line.endswith(".rej")
+                        for line in split_nul(
+                            git("status", "-z", "--porcelain", "--ignored")
+                        )
+                    )
+                    _raise_on_apply_failure(retcode, stderr, has_rejections)
                 if self.conflict == "inline":
                     conflicted = []
                     old_path = Path(old_copy)
@@ -1942,6 +1966,29 @@ def get_update_data(
         latest_version = str(worker.template.version)
 
     return (update_available, current_version, latest_version)
+
+
+def _raise_on_apply_failure(retcode: int, stderr: str, has_rejections: bool) -> None:
+    """Raise when `git apply` failed before trying any hunk.
+
+    Args:
+        retcode: Exit code of `git apply`.
+        stderr: Stderr of `git apply`.
+        has_rejections: Whether any `.rej` file was written.
+
+    Raises:
+        UserMessageError: If the patch was refused as a whole, so edits
+            would be silently discarded.
+    """
+    if retcode == 0:
+        return
+    if retcode == 1 and has_rejections:
+        return
+    if retcode == 1 and "error: patch failed" in stderr:
+        return
+    raise UserMessageError(
+        f"Failed to apply update patch (git apply exited {retcode}): {stderr.strip()}"
+    )
 
 
 def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import platform
+import random
 import stat
 from pathlib import Path
 from shutil import rmtree
@@ -14,7 +15,7 @@ from packaging.version import Version
 from plumbum import local
 
 from copier._cli import CopierApp
-from copier._main import Worker, run_copy, run_update
+from copier._main import Worker, _raise_on_apply_failure, run_copy, run_update
 from copier._tools import split_nul
 from copier._types import VcsRef
 from copier._user_data import load_answersfile_data
@@ -2784,3 +2785,126 @@ index f163f4b,d20125d..0000000
 ++>>>>>>> after updating
 """)
         # editorconfig-checker-enable
+
+
+@pytest.mark.parametrize(
+    ("retcode", "stderr", "has_rejections", "should_raise"),
+    [
+        (0, "", False, False),
+        (
+            1,
+            "error: patch failed: a.txt:1\nerror: a.txt: patch does not apply",
+            False,
+            False,
+        ),
+        (1, "error: a.txt: patch does not apply", True, False),
+        (128, "error: patch too large", False, True),
+        (1, "error: own.txt: already exists in working directory", False, True),
+        (128, "fatal: ambiguous argument 'HEAD'", False, True),
+    ],
+)
+def test_raise_on_apply_failure(
+    retcode: int, stderr: str, has_rejections: bool, should_raise: bool
+) -> None:
+    """`git apply` failures before any hunk is tried must not be silent."""
+    if should_raise:
+        with pytest.raises(UserMessageError, match="Failed to apply update patch"):
+            _raise_on_apply_failure(retcode, stderr, has_rejections)
+    else:
+        _raise_on_apply_failure(retcode, stderr, has_rejections)
+
+
+@pytest.mark.impure
+def test_update_ignores_large_unrendered_files(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Large project-only files must not swallow edits to rendered files.
+
+    Regression test for #2954: the update diff included every file in the
+    project, so ~1 GiB of unrendered text made the patch too large for
+    `git apply`, which refused it as a whole while copier ignored the
+    failure and discarded the project's edits.
+    """
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    def _lines(changes: dict[int, str]) -> str:
+        return "".join(f"{changes.get(i, f'line {i}')}\n" for i in range(1, 41))
+
+    build_file_tree(
+        {
+            (src / "copier.yml"): "_templates_suffix: .tmpl\n",
+            (src / "{{ _copier_conf.answers_file }}.tmpl"): (
+                "{{ _copier_answers|to_nice_yaml -}}\n"
+            ),
+            (src / "a.txt.tmpl"): _lines({}),
+            (src / "b.txt.tmpl"): _lines({}),
+        }
+    )
+    with local.cwd(src):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "v1")
+        git("tag", "v1")
+    build_file_tree(
+        {
+            (src / "a.txt.tmpl"): _lines(
+                {10: "line 10, changed by the template at v2"}
+            ),
+            (src / "b.txt.tmpl"): _lines(
+                {10: "line 10, changed by the template at v2"}
+            ),
+        }
+    )
+    with local.cwd(src):
+        git("commit", "-am", "v2")
+        git("tag", "v2")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True, vcs_ref="v1", quiet=True)
+    with local.cwd(dst):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "stamped from v1")
+    (dst / "a.txt").write_text(_lines({11: "line 11, the project's own edit"}))
+    (dst / "b.txt").write_text(_lines({30: "line 30, the project's own edit"}))
+    # ~1.1 GiB of plain text the template never renders. Random hex lines:
+    # repeated lines are judged binary by git and would not inflate the
+    # patch, so the content must look like ordinary text throughout.
+    own = dst / "data" / "own.txt"
+    own.parent.mkdir(parents=True)
+    rng = random.Random(2954)
+    alphabet = "0123456789abcdef"
+    target = 1100 * 1024 * 1024
+    written = 0
+    with own.open("w") as fd:
+        while written < target:
+            block = "".join(
+                "".join(rng.choices(alphabet, k=63)) + "\n" for _ in range(4096)
+            )
+            fd.write(block)
+            written += len(block)
+    with local.cwd(dst):
+        git("add", "-A")
+        git("commit", "-m", "project edits and own files")
+
+    run_update(
+        dst_path=dst,
+        defaults=True,
+        overwrite=True,
+        vcs_ref="v2",
+        conflict="inline",
+        quiet=True,
+    )
+
+    a_text = (dst / "a.txt").read_text()
+    b_text = (dst / "b.txt").read_text()
+    # Conflicting edit: kept, with conflict markers.
+    assert "<<<<<<< before updating" in a_text
+    assert "line 11, the project's own edit" in a_text
+    assert "line 10, changed by the template at v2" in a_text
+    # Non-conflicting edit: preserved alongside the template change.
+    assert "line 30, the project's own edit" in b_text
+    assert "line 10, changed by the template at v2" in b_text
+    assert "<<<<<<<" not in b_text
+    # Project-only file untouched, and no rejection left behind.
+    assert own.exists()
+    assert not list(dst.rglob("*.rej"))
