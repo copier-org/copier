@@ -196,4 +196,8 @@ def detect_backend_for_path(path: StrOrPath) -> type[VCSBackend] | None:
 
 # Register the built-in backends. Native subclasses are imported here, at the
 # bottom, because they import this module.
+# isort: off
 from . import git as _git  # noqa: E402,F401  (registers the git backend)
+from . import hg as _hg  # noqa: E402,F401  (registers the Mercurial backend)
+
+# isort: on

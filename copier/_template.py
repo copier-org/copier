@@ -41,6 +41,7 @@ DEFAULT_EXCLUDE: tuple[str, ...] = (
     "*.py[co]",
     "__pycache__",
     ".git",
+    ".hg",
     ".DS_Store",
     ".svn",
 )

@@ -1,0 +1,183 @@
+"""Tests for the Mercurial VCS backend.
+
+These tests are skipped when the `hg` executable is not available, so the test
+suite remains runnable on machines that only have Git installed.
+"""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Iterator
+from pathlib import Path, PurePosixPath
+
+import pytest
+from plumbum import local
+from plumbum.commands.base import BaseCommand
+
+from copier import run_copy
+from copier._subproject import Subproject
+from copier._template import Template
+from copier._vcs import backend_for, detect_backend_for_path
+from copier._vcs.hg import HgBackend, get_repo
+
+from .helpers import build_file_tree
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("hg") is None, reason="Mercurial is not installed"
+)
+
+
+@pytest.fixture
+def hg() -> Iterator[BaseCommand]:
+    """Run `hg` with an isolated, user-independent configuration."""
+    yield local["hg"].with_env(
+        HGUSER="Copier <copier@copier>",
+        HGRCPATH="",
+    )
+
+
+def _hg_init(hg: BaseCommand, path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    hg("init", str(path))
+
+
+def _hg_commit(
+    hg: BaseCommand, path: Path, message: str, tag: str | None = None
+) -> None:
+    hg("--cwd", str(path), "addremove")
+    hg("--cwd", str(path), "commit", "-m", message)
+    if tag:
+        hg("--cwd", str(path), "tag", tag)
+
+
+def test_get_repo_with_hg_prefix() -> None:
+    assert get_repo("hg+https://example.org/repo") == "https://example.org/repo"
+
+
+def test_get_repo_with_ssh_hg_prefix() -> None:
+    assert get_repo("ssh://hg@example.org/repo") == "ssh://hg@example.org/repo"
+
+
+def test_get_repo_with_local_repository(tmp_path: Path, hg: BaseCommand) -> None:
+    _hg_init(hg, tmp_path)
+    assert get_repo(str(tmp_path)) == tmp_path.as_posix()
+
+
+def test_get_repo_with_plain_https_url() -> None:
+    # Mercurial URLs have no distinctive suffix, so a bare https URL is not
+    # recognised as a Mercurial repository on its own.
+    assert get_repo("https://example.org/repo") is None
+
+
+def test_get_repo_with_plain_directory(tmp_path: Path) -> None:
+    assert get_repo(str(tmp_path)) is None
+
+
+def test_backend_is_registered() -> None:
+    assert backend_for("hg").name == "hg"
+
+
+def test_is_in_repo_in_hg_repository(tmp_path: Path, hg: BaseCommand) -> None:
+    _hg_init(hg, tmp_path)
+    assert HgBackend.is_in_repo(tmp_path)
+
+
+def test_is_in_repo_outside_hg_repository(tmp_path: Path) -> None:
+    assert not HgBackend.is_in_repo(tmp_path)
+
+
+def test_detect_backend_for_path_in_hg_repository(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    _hg_init(hg, tmp_path)
+    assert detect_backend_for_path(tmp_path) is HgBackend
+
+
+def test_template_vcs_detects_hg(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "copier.yml": "a: 1\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "init")
+    assert Template(url=str(tmp_path)).vcs == "hg"
+
+
+def test_subproject_vcs_detects_hg(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "init")
+    assert Subproject(local_abspath=tmp_path).vcs == "hg"
+
+
+def test_commit_and_commit_hash(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "init")
+    backend = backend_for("hg")
+    full = backend.commit_hash(tmp_path)
+    assert full is not None and len(full) == 40
+    assert backend.commit(tmp_path) == full[:12]
+
+
+def test_version_from_tag(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "release", tag="1.2.3")
+    version = backend_for("hg").version(tmp_path)
+    assert version is not None
+    assert version.release == (1, 2, 3)
+
+
+def test_is_dirty(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "init")
+    backend = backend_for("hg")
+    assert not backend.is_dirty(tmp_path)
+    build_file_tree({tmp_path / "a.txt": "changed\n"})
+    assert backend.is_dirty(tmp_path)
+
+
+def test_index_modes(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "plain.txt": "x\n", tmp_path / "run.sh": "#!/bin/sh\n"})
+    (tmp_path / "run.sh").chmod(0o755)
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "init")
+    modes = backend_for("hg").index_modes(tmp_path)
+    assert modes[PurePosixPath("plain.txt")] == 0o644
+    assert modes[PurePosixPath("run.sh")] & 0o111
+
+
+def test_get_latest_tag(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "v1", tag="1.0.0")
+    build_file_tree({tmp_path / "a.txt": "b\n"})
+    _hg_commit(hg, tmp_path, "v2", tag="2.0.0")
+    assert backend_for("hg").get_latest_tag(str(tmp_path)) == "2.0.0"
+
+
+def test_get_latest_tag_ignores_prereleases(tmp_path: Path, hg: BaseCommand) -> None:
+    build_file_tree({tmp_path / "a.txt": "a\n"})
+    _hg_init(hg, tmp_path)
+    _hg_commit(hg, tmp_path, "stable", tag="1.0.0")
+    build_file_tree({tmp_path / "a.txt": "b\n"})
+    _hg_commit(hg, tmp_path, "pre", tag="2.0.0rc1")
+    backend = backend_for("hg")
+    assert backend.get_latest_tag(str(tmp_path)) == "1.0.0"
+    assert backend.get_latest_tag(str(tmp_path), use_prereleases=True) == "2.0.0rc1"
+
+
+def test_run_copy_from_hg_template(tmp_path: Path, hg: BaseCommand) -> None:
+    src = tmp_path / "template"
+    build_file_tree(
+        {
+            src / "copier.yml": "name:\n  type: str\n",
+            src / "hello.txt.jinja": "Hello {{ name }}\n",
+        }
+    )
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "init", tag="1.0.0")
+    dst = tmp_path / "out"
+    run_copy(f"hg+{src}", dst, data={"name": "World"}, defaults=True, quiet=True)
+    assert (dst / "hello.txt").read_text() == "Hello World\n"
+    # Mercurial metadata must not leak into the rendered project.
+    assert not (dst / ".hg").exists()
