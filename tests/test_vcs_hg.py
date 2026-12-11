@@ -14,13 +14,14 @@ import pytest
 from plumbum import local
 from plumbum.commands.base import BaseCommand
 
-from copier import run_copy
+from copier import run_copy, run_update
 from copier._subproject import Subproject
 from copier._template import Template
 from copier._vcs import backend_for, detect_backend_for_path
 from copier._vcs.hg import HgBackend, get_repo
+from copier.errors import UserMessageError
 
-from .helpers import build_file_tree
+from .helpers import build_file_tree, git, git_save
 
 pytestmark = pytest.mark.skipif(
     shutil.which("hg") is None, reason="Mercurial is not installed"
@@ -181,3 +182,142 @@ def test_run_copy_from_hg_template(tmp_path: Path, hg: BaseCommand) -> None:
     assert (dst / "hello.txt").read_text() == "Hello World\n"
     # Mercurial metadata must not leak into the rendered project.
     assert not (dst / ".hg").exists()
+
+
+def _make_hg_template(src: Path, greeting: str) -> None:
+    """Write an hg template rendering a greeting file and an answers file."""
+    build_file_tree(
+        {
+            src / "copier.yml": "name:\n  type: str\n",
+            src / "greeting.txt.jinja": greeting,
+            src / ".copier-answers.yml.jinja": "{{ _copier_answers|tojson }}\n",
+        }
+    )
+
+
+def _copy_and_commit(hg: BaseCommand, src: Path, proj: Path) -> None:
+    """Copy the hg template into an hg-tracked project and commit it."""
+    run_copy(f"hg+{src}", proj, data={"name": "World"}, defaults=True, quiet=True)
+    _hg_init(hg, proj)
+    _hg_commit(hg, proj, "initial")
+
+
+def test_run_update_hg_applies_template_changes(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    src = tmp_path / "template"
+    _make_hg_template(src, "Hello {{ name }}\nline2\nline3\n")
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    proj = tmp_path / "proj"
+    _copy_and_commit(hg, src, proj)
+    # Evolve the template.
+    build_file_tree(
+        {src / "greeting.txt.jinja": "Hello {{ name }}\nline2 changed\nline3\n"}
+    )
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (proj / "greeting.txt").read_text() == "Hello World\nline2 changed\nline3\n"
+
+
+def test_run_update_hg_preserves_user_changes(tmp_path: Path, hg: BaseCommand) -> None:
+    src = tmp_path / "template"
+    _make_hg_template(src, "Hello {{ name }}\nline2\nline3\nline4\n")
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    proj = tmp_path / "proj"
+    _copy_and_commit(hg, src, proj)
+    # User edits their own line and commits.
+    build_file_tree({proj / "greeting.txt": "Hello World\nline2\nline3\nline4 user\n"})
+    _hg_commit(hg, proj, "user edit")
+    # Template changes a different line.
+    build_file_tree(
+        {src / "greeting.txt.jinja": "Hello {{ name }}\nline2 tpl\nline3\nline4\n"}
+    )
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (
+        proj / "greeting.txt"
+    ).read_text() == "Hello World\nline2 tpl\nline3\nline4 user\n"
+
+
+def test_run_update_hg_conflict_writes_markers_and_fails(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    src = tmp_path / "template"
+    _make_hg_template(src, "Hello {{ name }}\nline2\nline3\n")
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    proj = tmp_path / "proj"
+    _copy_and_commit(hg, src, proj)
+    # Both sides change the same line.
+    build_file_tree({proj / "greeting.txt": "Hello World\nline2 user\nline3\n"})
+    _hg_commit(hg, proj, "user edit")
+    build_file_tree(
+        {src / "greeting.txt.jinja": "Hello {{ name }}\nline2 tpl\nline3\n"}
+    )
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    with pytest.raises(UserMessageError, match="conflict"):
+        run_update(proj, defaults=True, overwrite=True, quiet=True)
+    content = (proj / "greeting.txt").read_text()
+    assert "<<<<<<< before updating" in content
+    assert ">>>>>>> after updating" in content
+
+
+def test_run_update_hg_deletes_file_removed_from_template(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    src = tmp_path / "template"
+    build_file_tree(
+        {
+            src / "copier.yml": "name:\n  type: str\n",
+            src / "greeting.txt.jinja": "Hello {{ name }}\n",
+            src / "extra.txt.jinja": "extra\n",
+            src / ".copier-answers.yml.jinja": "{{ _copier_answers|tojson }}\n",
+        }
+    )
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    proj = tmp_path / "proj"
+    _copy_and_commit(hg, src, proj)
+    assert (proj / "extra.txt").exists()
+    (src / "extra.txt.jinja").unlink()
+    _hg_commit(hg, src, "v2 drop extra", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert not (proj / "extra.txt").exists()
+
+
+def test_run_update_mercurial_template_into_git_project(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    """An hg template can update a git-tracked project (cross-VCS update)."""
+    src = tmp_path / "template"
+    _make_hg_template(src, "Hello {{ name }}\nline2\n")
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    proj = tmp_path / "proj"
+    run_copy(f"hg+{src}", proj, data={"name": "World"}, defaults=True, quiet=True)
+    git_save(proj)
+    build_file_tree({src / "greeting.txt.jinja": "Hello {{ name }}\nline2 changed\n"})
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (proj / "greeting.txt").read_text() == "Hello World\nline2 changed\n"
+
+
+def test_run_update_git_template_into_mercurial_project(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    """A git template can update an hg-tracked project (cross-VCS update)."""
+    src = tmp_path / "template"
+    _make_hg_template(src, "Hello {{ name }}\nline2\n")
+    git_save(src, tag="1.0.0")
+    proj = tmp_path / "proj"
+    run_copy(str(src), proj, data={"name": "World"}, defaults=True, quiet=True)
+    _hg_init(hg, proj)
+    _hg_commit(hg, proj, "initial")
+    build_file_tree({src / "greeting.txt.jinja": "Hello {{ name }}\nline2 changed\n"})
+    with local.cwd(src):
+        git("commit", "-am", "v2")
+        git("tag", "2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (proj / "greeting.txt").read_text() == "Hello World\nline2 changed\n"

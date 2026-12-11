@@ -212,6 +212,9 @@ class HgBackend(VCSBackend):
             return False
         return True
 
+    def repo_root(self, path: StrOrPath) -> Path:
+        return Path(get_hg(path)("root").strip()).absolute()
+
     def commit(self, path: StrOrPath) -> str | None:
         parents = self._identify(path).get("parents") or []
         return parents[0][:12] if parents else None
@@ -248,12 +251,6 @@ class HgBackend(VCSBackend):
             return bool(self._identify(path).get("dirty"))
         except (OSError, ProcessExecutionError):
             return False
-
-    def capture_snapshot(self, path: StrOrPath) -> str:
-        raise NotImplementedError("Updating Mercurial subprojects is not supported.")
-
-    def is_file_tracked(self, path: StrOrPath, relpath: str) -> bool:
-        raise NotImplementedError("Updating Mercurial subprojects is not supported.")
 
     def sync_executable_bit(
         self, path: StrOrPath, relpath: str, executable: bool

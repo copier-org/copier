@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import ClassVar, final
 
 from packaging.version import Version
@@ -110,6 +110,10 @@ class VCSBackend(ABC):
         """Tell whether `path` lies inside a repository of this VCS."""
 
     @abstractmethod
+    def repo_root(self, path: StrOrPath) -> Path:
+        """Return the absolute root directory of the repo containing `path`."""
+
+    @abstractmethod
     def commit(self, path: StrOrPath) -> str | None:
         """Return a descriptive commit identifier of the repo at `path`."""
 
@@ -129,24 +133,7 @@ class VCSBackend(ABC):
     def is_dirty(self, path: StrOrPath) -> bool:
         """Tell whether the repository at `path` has uncommitted changes."""
 
-    # Update support (durable) ------------------------------------------
-
-    @abstractmethod
-    def capture_snapshot(self, path: StrOrPath) -> str:
-        """Capture the current state of the working tree of the repo at `path`.
-
-        The snapshot is an opaque identifier understood by this backend only.
-
-        Args:
-            path: Working directory of the repository.
-
-        Returns:
-            An opaque snapshot identifier.
-        """
-
-    @abstractmethod
-    def is_file_tracked(self, path: StrOrPath, relpath: str) -> bool:
-        """Tell whether `relpath` is tracked by the repo at `path`."""
+    # Update support -----------------------------------------------------
 
     @abstractmethod
     def sync_executable_bit(

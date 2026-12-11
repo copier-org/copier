@@ -550,6 +550,9 @@ class GitBackend(VCSBackend):
     def is_in_repo(cls, path: StrOrPath) -> bool:
         return is_in_git_repo(path)
 
+    def repo_root(self, path: StrOrPath) -> Path:
+        return Path(get_git(path)("rev-parse", "--show-toplevel").strip()).absolute()
+
     def commit(self, path: StrOrPath) -> str | None:
         return get_git(path)("describe", "--tags", "--always").strip()
 
@@ -566,13 +569,6 @@ class GitBackend(VCSBackend):
 
     def is_dirty(self, path: StrOrPath) -> bool:
         return bool(get_git(path)("status", "--porcelain", "--", str(path)).strip())
-
-    def capture_snapshot(self, path: StrOrPath) -> str:
-        with local.cwd(path):
-            return get_git()("write-tree").strip()
-
-    def is_file_tracked(self, path: StrOrPath, relpath: str) -> bool:
-        return bool(get_git(path)("ls-files", "--stage", "--", relpath).strip())
 
     def sync_executable_bit(
         self, path: StrOrPath, relpath: str, executable: bool

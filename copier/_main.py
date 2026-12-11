@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 import warnings
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import field, replace
@@ -18,7 +18,7 @@ from fnmatch import fnmatchcase
 from functools import cached_property, partial, wraps
 from itertools import chain
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
-from shutil import rmtree
+from shutil import copy2, copytree, rmtree
 from tempfile import TemporaryDirectory
 from textwrap import indent
 from types import TracebackType
@@ -82,6 +82,7 @@ from ._vcs import (
     get_git,
     get_git_object_format,
     get_git_repo_error,
+    is_git_available,
 )
 from .errors import (
     CleanupWarning,
@@ -1310,7 +1311,7 @@ class Worker:
             )
         if self.template.commit is None:
             raise UserMessageError(
-                "Updating is only supported in git-tracked templates."
+                "Updating is only supported in VCS-tracked templates."
             )
         if not self.subproject.template.version:
             raise UserMessageError(
@@ -1338,7 +1339,22 @@ class Worker:
         self._apply_update()
         self._print_message(self.template.message_after_update)
 
-    def _apply_update(self) -> None:  # noqa: C901
+    def _apply_update(self) -> None:
+        """Apply a template update, using the subproject's VCS engine.
+
+        The VCS used to *write* the project decides how the update is applied,
+        regardless of the template's VCS, so cross-VCS updates work.
+        """
+        if self.subproject.vcs == "git":
+            self._apply_update_git()
+        elif self.subproject.vcs == "hg":
+            self._apply_update_hg()
+        else:
+            raise UserMessageError(
+                f"Updating is not supported for this VCS: {self.subproject.vcs!r}."
+            )
+
+    def _apply_update_git(self) -> None:  # noqa: C901
         git = get_git()
         subproject_top = Path(
             git(
@@ -1656,6 +1672,211 @@ class Worker:
                 self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
             )
 
+    def _apply_update_hg(self) -> None:
+        """Apply a template update to a Mercurial-tracked subproject.
+
+        Unlike the Git engine, this does not rely on Git plumbing. The project
+        working copy is snapshotted, the old and new templates are rendered
+        into temporary directories, and each changed file is reconciled with a
+        three-way merge whose base is the old rendering, "ours" is the project
+        snapshot, and "theirs" is the new rendering. The merge itself is done
+        with `git merge-file`, which needs no repository and is far more
+        portable than the POSIX `diff3` (notably on Windows).
+        """
+        if not is_git_available():
+            raise UserMessageError(
+                "Updating a Mercurial-tracked project requires `git` to be "
+                "installed, to perform three-way file merges."
+            )
+        subproject_root = self.subproject.local_abspath
+        subproject_top = backend_for("hg").repo_root(subproject_root)
+        subproject_subdir = subproject_root.relative_to(subproject_top)
+        with (
+            TemporaryDirectory(prefix=f"{__name__}.presnapshot.") as snapshot,
+            TemporaryDirectory(prefix=f"{__name__}.old_copy.") as old_copy,
+            TemporaryDirectory(prefix=f"{__name__}.new_copy.") as new_copy,
+        ):
+            # Snapshot the project before it is overwritten by the new render.
+            snapshot_root = Path(snapshot)
+            copytree(
+                subproject_root,
+                snapshot_root / subproject_subdir,
+                symlinks=True,
+                dirs_exist_ok=True,
+            )
+            old_root = Path(old_copy) / subproject_subdir
+            new_root = Path(new_copy) / subproject_subdir
+            # Render the old template.
+            with replace(
+                self,
+                dst_path=old_root,
+                data=self.subproject.last_answers,
+                defaults=True,
+                quiet=True,
+                src_path=self.subproject.template.url,  # type: ignore[union-attr]
+                vcs_ref=self.subproject.template.commit,  # type: ignore[union-attr]
+                exclude=[*self.template.exclude, *self.exclude],
+                ask=(),
+            ) as old_worker:
+                old_worker.run_copy()
+            with Phase.use(Phase.MIGRATE):
+                self._execute_tasks(
+                    self.template.migration_tasks("before", self.subproject.template)  # type: ignore[arg-type]
+                )
+            if self.skip_answered is False:
+                self.answers = AnswersMap(external=self._external_data())
+                with suppress(AttributeError):
+                    del self.subproject.last_answers
+            # Refresh the project working copy with the new template content.
+            with replace(self, quiet=True) as current_worker:
+                current_worker.run_copy()
+                self.answers = current_worker.answers
+                self.answers.external = self._external_data()
+            # Render the new template into a clean directory.
+            with replace(
+                self,
+                dst_path=new_root,
+                data={
+                    k: v
+                    for k, v in self.answers.combined.items()
+                    if not k.startswith("_")
+                    and k not in self.answers.hidden
+                    and isinstance(k, JSONSerializable)
+                    and isinstance(v, JSONSerializable)
+                },
+                defaults=True,
+                quiet=True,
+                src_path=self.subproject.template.url,  # type: ignore[union-attr]
+                vcs_ref=self.resolved_vcs_ref,
+                ask=(),
+            ) as new_worker:
+                new_worker.run_copy()
+            self._reconcile_with_merge(
+                snapshot_root, old_root, new_root, subproject_root
+            )
+        with Phase.use(Phase.MIGRATE):
+            self._execute_tasks(
+                self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
+            )
+
+    def _reconcile_with_merge(
+        self,
+        snapshot_root: Path,
+        old_root: Path,
+        new_root: Path,
+        project_root: Path,
+    ) -> None:
+        """Replay the template's evolution onto the project via 3-way merges.
+
+        Args:
+            snapshot_root: Pre-update copy of the project subtree.
+            old_root: Rendering of the old template.
+            new_root: Rendering of the new template.
+            project_root: Live project subtree to update in place.
+        """
+        if self.pretend:
+            # Nothing must be touched on disk in pretend mode; the render phase
+            # already reported what would change.
+            return
+        merged_paths: set[Path] = set()
+        for relpath in _iter_relative_files(old_root, new_root):
+            if relpath != self.answers_relpath:
+                self._reconcile_path(
+                    relpath,
+                    snapshot_root,
+                    project_root,
+                    old_root,
+                    new_root,
+                    merged_paths,
+                )
+        # Remove directories that became empty after deletions, mirroring the
+        # git engine's behavior of pruning directories dropped from the template.
+        for directory in sorted(
+            (p for p in project_root.rglob("*") if p.is_dir()),
+            key=lambda p: len(p.parts),
+            reverse=True,
+        ):
+            with suppress(OSError):
+                directory.rmdir()
+        if merged_paths:
+            raise UserMessageError(
+                "Merge conflicts while updating: "
+                + ", ".join(sorted(str(p) for p in merged_paths))
+                + ". Resolve the conflict markers, then commit."
+            )
+
+    def _reconcile_path(
+        self,
+        relpath: Path,
+        snapshot_root: Path,
+        project_root: Path,
+        old_root: Path,
+        new_root: Path,
+        merged_paths: set[Path],
+    ) -> None:
+        """Reconcile a single relative path between old and new template."""
+        old_p = old_root / relpath
+        new_p = new_root / relpath
+        dst_p = project_root / relpath
+        ours_p = snapshot_root / relpath
+        if self.match_skip(relpath) and dst_p.exists():
+            return
+        if new_p.is_file():
+            if not old_p.is_file():
+                # Template added the file: create it, unless the user already
+                # has one, in which case merge (base = empty).
+                if ours_p.is_file():
+                    self._merge_file(
+                        dst_p, ours_p, _EMPTY, new_p, merged_paths, relpath
+                    )
+                else:
+                    dst_p.parent.mkdir(parents=True, exist_ok=True)
+                    copy2(new_p, dst_p)
+            elif old_p.read_bytes() != new_p.read_bytes():
+                # Template modified the file: 3-way merge the user's version
+                # (snapshot) with the old base and the new template.
+                self._merge_file(dst_p, ours_p, old_p, new_p, merged_paths, relpath)
+        elif old_p.is_file():
+            # Template removed the file: delete it if untouched by the user.
+            unchanged = (not ours_p.exists()) or (
+                ours_p.is_file() and ours_p.read_bytes() == old_p.read_bytes()
+            )
+            if unchanged:
+                dst_p.unlink(missing_ok=True)
+
+    def _merge_file(
+        self,
+        dst_p: Path,
+        ours_p: Path,
+        base_p: Path,
+        theirs_p: Path,
+        merged_paths: set[Path],
+        relpath: Path,
+    ) -> None:
+        """3-way merge the user version, base and new template into `dst_p`."""
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        if ours_p.is_file():
+            dst_p.write_bytes(ours_p.read_bytes())
+        else:
+            dst_p.write_bytes(b"")
+        rc = get_git()[
+            "merge-file",
+            "-L",
+            "before updating",
+            "-L",
+            "last update",
+            "-L",
+            "after updating",
+            "--",
+            str(dst_p),
+            str(base_p),
+            str(theirs_p),
+        ].run(retcode=None)[0]
+        if rc > 1:
+            raise UserMessageError(f"Merge failed for {relpath}.")
+        if rc == 1:
+            merged_paths.add(relpath)
+
     def _git_initialize_repo(self, object_format: str = "sha1") -> None:
         """Initialize a git repository in the current directory.
 
@@ -1884,7 +2105,7 @@ def get_update_data(
             )
         if worker.template.commit is None:
             raise UserMessageError(
-                "Checking is only supported in git-tracked templates."
+                "Checking is only supported in VCS-tracked templates."
             )
         if not worker.subproject.template.version:
             raise UserMessageError(
@@ -1898,6 +2119,25 @@ def get_update_data(
         latest_version = str(worker.template.version)
 
     return (update_available, current_version, latest_version)
+
+
+def _iter_relative_files(*roots: Path) -> Iterator[Path]:
+    """Yield files present in any of `roots`, as paths relative to each root.
+
+    Paths are deduplicated and sorted, so callers see each relative path once.
+    """
+    seen: set[Path] = set()
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                seen.add(path.relative_to(root))
+    yield from sorted(seen)
+
+
+_EMPTY = Path(os.devnull)
+"""A path that reads as empty, usable as a merge base for new files."""
 
 
 def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -> None:
