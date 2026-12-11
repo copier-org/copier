@@ -62,9 +62,10 @@ committing.
 
 !!! note
 
-    The `--conflict` option is currently only honored for Git-tracked projects. When
-    updating a Mercurial-tracked project, Copier always writes inline conflict markers
-    and then fails, listing the conflicting files.
+    For Mercurial-tracked projects, `--conflict` also applies: `inline` (the default)
+    writes conflict markers into text files, while `rej` writes rejected hunks to
+    `.rej` sidecars. Binary files and symlinks that changed on both sides keep your
+    version and are reported as conflicts in either mode.
 
 You probably don't want to lose important changes or to include merge conflicts in your
 Git history, but if you aren't careful, it's easy to make mistakes.

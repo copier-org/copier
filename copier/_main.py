@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import os
 import platform
 import re
@@ -1779,6 +1780,8 @@ class Worker:
             # already reported what would change.
             return
         merged_paths: set[Path] = set()
+        rejected_paths: set[Path] = set()
+        kept_paths: set[Path] = set()
         for relpath in _iter_relative_files(old_root, new_root):
             if relpath != self.answers_relpath:
                 self._reconcile_path(
@@ -1788,6 +1791,8 @@ class Worker:
                     old_root,
                     new_root,
                     merged_paths,
+                    rejected_paths,
+                    kept_paths,
                 )
         # Remove directories that became empty after deletions, mirroring the
         # git engine's behavior of pruning directories dropped from the template.
@@ -1798,12 +1803,17 @@ class Worker:
         ):
             with suppress(OSError):
                 directory.rmdir()
-        if merged_paths:
-            raise UserMessageError(
-                "Merge conflicts while updating: "
-                + ", ".join(sorted(str(p) for p in merged_paths))
-                + ". Resolve the conflict markers, then commit."
-            )
+        if merged_paths or rejected_paths or kept_paths:
+            parts = [
+                _conflict_summary("updated with conflict markers", merged_paths),
+                _conflict_summary("written to `.rej` files", rejected_paths),
+                _conflict_summary("left as your version", kept_paths),
+            ]
+            advice = "Resolve the conflicts, then commit."
+            if rejected_paths:
+                advice = "Resolve the conflicts, remove the `.rej` files, then commit."
+            detail = " ".join(p for p in parts if p)
+            raise UserMessageError(f"Merge conflicts while updating. {detail} {advice}")
 
     def _reconcile_path(
         self,
@@ -1813,52 +1823,106 @@ class Worker:
         old_root: Path,
         new_root: Path,
         merged_paths: set[Path],
+        rejected_paths: set[Path],
+        kept_paths: set[Path],
     ) -> None:
-        """Reconcile a single relative path between old and new template."""
+        """Reconcile a single relative path between old and new template.
+
+        Files the user did not touch take the template version. Files changed on
+        both sides are three-way merged when they are text; binaries and
+        symlinks cannot be merged line-wise, so the user's version is kept and
+        the path is reported as a conflict.
+        """
         old_p = old_root / relpath
         new_p = new_root / relpath
         dst_p = project_root / relpath
         ours_p = snapshot_root / relpath
-        if self.match_skip(relpath) and dst_p.exists():
+        if self.match_skip(relpath) and _entry_exists(dst_p):
             return
-        if new_p.is_file():
-            if not old_p.is_file():
-                # Template added the file: create it, unless the user already
-                # has one, in which case merge (base = empty).
-                if ours_p.is_file():
-                    self._merge_file(
-                        dst_p, ours_p, _EMPTY, new_p, merged_paths, relpath
-                    )
-                else:
-                    dst_p.parent.mkdir(parents=True, exist_ok=True)
-                    copy2(new_p, dst_p)
-            elif old_p.read_bytes() != new_p.read_bytes():
-                # Template modified the file: 3-way merge the user's version
-                # (snapshot) with the old base and the new template.
-                self._merge_file(dst_p, ours_p, old_p, new_p, merged_paths, relpath)
-        elif old_p.is_file():
-            # Template removed the file: delete it if untouched by the user.
-            unchanged = (not ours_p.exists()) or (
-                ours_p.is_file() and ours_p.read_bytes() == old_p.read_bytes()
-            )
-            if unchanged:
-                dst_p.unlink(missing_ok=True)
+        if not _entry_exists(new_p):
+            # Template removed the entry: delete it if untouched by the user.
+            if _entry_exists(old_p) and _same_entry(ours_p, old_p):
+                _remove_entry(dst_p)
+            return
+        user_untouched = (
+            _same_entry(ours_p, old_p)
+            if _entry_exists(old_p)
+            else not (_entry_exists(ours_p))
+        )
+        template_changed = (not _entry_exists(old_p)) or not _same_entry(old_p, new_p)
+        if not template_changed:
+            return
+        if user_untouched:
+            # Take the template version verbatim (file or symlink).
+            _replace_with(new_p, dst_p)
+            return
+        # The user changed the entry too. Symlinks and binaries have no
+        # line-based merge: keep the user's version and report a conflict.
+        if (
+            new_p.is_symlink()
+            or old_p.is_symlink()
+            or ours_p.is_symlink()
+            or _is_binary(new_p)
+            or _is_binary(old_p)
+            or _is_binary(ours_p)
+        ):
+            # `run_copy` overwrote the working copy with the new template, so
+            # restore the user's version from the snapshot before reporting.
+            if _entry_exists(ours_p):
+                _replace_with(ours_p, dst_p)
+            else:
+                _remove_entry(dst_p)
+            kept_paths.add(relpath)
+            return
+        # Text files, changed on both sides.
+        if self.conflict == "rej":
+            self._apply_rej(project_root, ours_p, old_p, new_p, rejected_paths, relpath)
+            return
+        # inline: three-way merge the user's version with the old base and the
+        # new template.
+        self._merge_file(
+            dst_p, ours_p, old_p if _entry_exists(old_p) else _EMPTY, new_p
+        )
+        if _has_conflict_markers(dst_p):
+            merged_paths.add(relpath)
+
+    def _apply_rej(
+        self,
+        project_root: Path,
+        ours_p: Path,
+        old_p: Path,
+        new_p: Path,
+        rejected_paths: set[Path],
+        relpath: Path,
+    ) -> None:
+        """Apply the template change with `git apply --reject` (`--conflict rej`).
+
+        The user's version is restored first (the render overwrote it), then the
+        template's diff is applied on top; hunks that do not apply are written
+        to a `<file>.rej` sidecar, matching git's behavior.
+        """
+        dst_p = project_root / relpath
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        _replace_with(ours_p if _entry_exists(ours_p) else _EMPTY, dst_p)
+        patch = _unified_diff(old_p if _entry_exists(old_p) else _EMPTY, new_p, relpath)
+        with TemporaryDirectory(prefix=f"{__name__}.rej.") as tmp:
+            patch_file = Path(tmp) / "change.patch"
+            patch_file.write_text(patch, errors="surrogateescape")
+            with local.cwd(project_root):
+                rc = get_git()["apply", "--reject", "--", str(patch_file)].run(
+                    retcode=None
+                )[0]
+        if rc != 0:
+            rejected_paths.add(relpath)
 
     def _merge_file(
-        self,
-        dst_p: Path,
-        ours_p: Path,
-        base_p: Path,
-        theirs_p: Path,
-        merged_paths: set[Path],
-        relpath: Path,
+        self, dst_p: Path, ours_p: Path, base_p: Path, theirs_p: Path
     ) -> None:
         """3-way merge the user version, base and new template into `dst_p`."""
         dst_p.parent.mkdir(parents=True, exist_ok=True)
-        if ours_p.is_file():
-            dst_p.write_bytes(ours_p.read_bytes())
-        else:
-            dst_p.write_bytes(b"")
+        if dst_p.is_symlink():
+            dst_p.unlink()
+        dst_p.write_bytes(ours_p.read_bytes() if ours_p.is_file() else b"")
         rc = get_git()[
             "merge-file",
             "-L",
@@ -1873,9 +1937,7 @@ class Worker:
             str(theirs_p),
         ].run(retcode=None)[0]
         if rc > 1:
-            raise UserMessageError(f"Merge failed for {relpath}.")
-        if rc == 1:
-            merged_paths.add(relpath)
+            raise UserMessageError(f"Merge failed for {dst_p.name}.")
 
     def _git_initialize_repo(self, object_format: str = "sha1") -> None:
         """Initialize a git repository in the current directory.
@@ -2122,22 +2184,101 @@ def get_update_data(
 
 
 def _iter_relative_files(*roots: Path) -> Iterator[Path]:
-    """Yield files present in any of `roots`, as paths relative to each root.
+    """Yield files and symlinks present in any of `roots`, as relative paths.
 
     Paths are deduplicated and sorted, so callers see each relative path once.
+    Symlinks are yielded as leaves; their targets are not followed.
     """
     seen: set[Path] = set()
     for root in roots:
         if not root.exists():
             continue
         for path in root.rglob("*"):
-            if path.is_file() and not path.is_symlink():
+            if path.is_symlink() or path.is_file():
                 seen.add(path.relative_to(root))
     yield from sorted(seen)
 
 
+def _is_binary(path: Path) -> bool:
+    """Tell whether `path` holds binary content (a NUL byte within a sample)."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open("rb") as f:
+        return b"\0" in f.read(8000)
+
+
+def _same_entry(a: Path, b: Path) -> bool:
+    """Tell whether two working-tree entries are identical.
+
+    Compares symlink targets for symlinks, and exact bytes for regular files.
+    Missing entries never match an existing one.
+    """
+    if not a.exists() and not a.is_symlink():
+        return not b.exists() and not b.is_symlink()
+    if not b.exists() and not b.is_symlink():
+        return False
+    if a.is_symlink() or b.is_symlink():
+        return a.is_symlink() and b.is_symlink() and a.readlink() == b.readlink()
+    return a.read_bytes() == b.read_bytes()
+
+
 _EMPTY = Path(os.devnull)
 """A path that reads as empty, usable as a merge base for new files."""
+
+
+def _conflict_summary(action: str, paths: set[Path]) -> str:
+    """Describe conflict paths compactly, or return an empty string."""
+    if not paths:
+        return ""
+    names = ", ".join(sorted(str(p) for p in paths))
+    noun = "file" if len(paths) == 1 else "files"
+    return f"{noun.capitalize()} {action}: {names}."
+
+
+def _unified_diff(old_p: Path, new_p: Path, relpath: Path) -> str:
+    """Return a git-style unified diff turning `old_p` into `new_p`.
+
+    Both sides are text lines relative to `relpath`, with `a/` and `b/`
+    prefixes, so the result is directly consumable by `git apply`.
+    """
+    old_lines = old_p.read_text(errors="surrogateescape").splitlines(keepends=True)
+    new_lines = new_p.read_text(errors="surrogateescape").splitlines(keepends=True)
+    diff = difflib.unified_diff(
+        old_lines, new_lines, f"a/{relpath.as_posix()}", f"b/{relpath.as_posix()}"
+    )
+    return "".join(diff)
+
+
+def _entry_exists(path: Path) -> bool:
+    """Tell whether `path` exists as a file, directory or symlink (even broken)."""
+    return path.is_symlink() or path.exists()
+
+
+def _remove_entry(path: Path) -> None:
+    """Remove a file or symlink, ignoring absence."""
+    if path.is_symlink() or path.exists():
+        path.unlink()
+
+
+def _replace_with(src: Path, dst: Path) -> None:
+    """Replace `dst` with a faithful copy of `src` (symlink or regular file)."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _remove_entry(dst)
+    if src.is_symlink():
+        dst.symlink_to(src.readlink())
+    else:
+        copy2(src, dst)
+
+
+def _has_conflict_markers(path: Path) -> bool:
+    """Tell whether a merged file still contains conflict markers."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open("rb") as f:
+        return any(
+            line.rstrip() in {b"<<<<<<< before updating", b">>>>>>> after updating"}
+            for line in f
+        )
 
 
 def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -> None:
