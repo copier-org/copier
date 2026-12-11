@@ -2386,6 +2386,105 @@ def test_exclude_added_in_new_version(tmp_path_factory: pytest.TempPathFactory) 
     assert copy_and_update.read_text() == "bar"
 
 
+@pytest.mark.parametrize("subproject_path", [Path(), Path("subproject")])
+@pytest.mark.parametrize("skip_answered", [False, True])
+@pytest.mark.parametrize("deleted_file", ["other.txt", "app/keep.txt"])
+def test_templated_skip_with_deleted_files(
+    tmp_path_factory: pytest.TempPathFactory,
+    subproject_path: Path,
+    skip_answered: bool,
+    deleted_file: str,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    dst_subproject = dst / subproject_path
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "copier.yml": """\
+                    directory: default-directory
+                    _skip_if_exists:
+                        - "{{ directory }}/keep.txt"
+                """,
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "{{ directory }}/keep.txt": "template v1",
+                "other.txt": "other v1",
+            }
+        )
+        git_save(tag="v1")
+        build_file_tree(
+            {"{{ directory }}/keep.txt": "template v2", "other.txt": "other v2"}
+        )
+        git_save(tag="v2")
+
+    run_copy(
+        str(src),
+        dst_subproject,
+        data={"directory": "app"},
+        defaults=True,
+        vcs_ref="v1",
+    )
+    keep = dst_subproject / "app" / "keep.txt"
+    keep.write_text("user content")
+    (dst_subproject / deleted_file).unlink()
+    git_save(dst)
+
+    run_update(
+        dst_subproject, defaults=True, overwrite=True, skip_answered=skip_answered
+    )
+
+    assert keep.read_text() == (
+        "template v2" if deleted_file == "app/keep.txt" else "user content"
+    )
+    assert (dst_subproject / "other.txt").exists() == (deleted_file != "other.txt")
+    assert load_answersfile_data(dst_subproject)["directory"] == "app"
+
+
+@pytest.mark.parametrize("skip_answered", [False, True])
+def test_templated_skip_uses_updated_answers(
+    tmp_path_factory: pytest.TempPathFactory, skip_answered: bool
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "copier.yml": """\
+                    kept_file: first.txt
+                    _skip_if_exists:
+                        - "{{ kept_file }}"
+                """,
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "first.txt": "template v1",
+                "second.txt": "template v1",
+                "other.txt": "other",
+            }
+        )
+        git_save(tag="v1")
+        build_file_tree({"first.txt": "template v2", "second.txt": "template v2"})
+        git_save(tag="v2")
+
+    run_copy(str(src), dst, defaults=True, vcs_ref="v1")
+    (dst / "second.txt").write_text("user content")
+    (dst / "other.txt").unlink()
+    git_save(dst)
+
+    run_update(
+        dst,
+        data={"kept_file": "second.txt"},
+        defaults=True,
+        overwrite=True,
+        skip_answered=skip_answered,
+    )
+
+    assert (dst / "first.txt").read_text() == "template v2"
+    assert (dst / "second.txt").read_text() == "user content"
+    assert not (dst / "other.txt").exists()
+    assert load_answersfile_data(dst)["kept_file"] == "second.txt"
+
+
 def test_skip_if_exists_templated(tmp_path_factory: pytest.TempPathFactory) -> None:
     src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
 
