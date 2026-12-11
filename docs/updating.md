@@ -21,20 +21,29 @@ true:
 
 1. The destination folder includes [a valid `.copier-answers.yml`
    file](configuring.md#the-copier-answersyml-file).
-1. The template is versioned with Git (with tags).
-1. The destination folder is versioned with Git.
+1. The template is versioned with Git or Mercurial (with tags).
+1. The destination folder is versioned with Git or Mercurial.
 
-If that's your case, then just enter the destination folder, make sure `git status`
-shows it clean, and run:
+The template and the destination do not have to use the same VCS: an update works with
+a Git template in a Mercurial project, and vice versa.
+
+If that's your case, then just enter the destination folder, make sure your VCS status
+shows it clean (e.g. `git status` or `hg status`), and run:
 
 ```shell
 copier update
 ```
 
-This will read all available Git tags, will compare them using
+!!! note
+
+    Updating a Mercurial-tracked project requires the `git` executable to be installed,
+    because Copier uses `git merge-file` to perform the three-way file merges. Git is
+    not required to have a Git repository — only the `git` binary is needed.
+
+This will read all available tags, will compare them using
 [PEP 440](https://www.python.org/dev/peps/pep-0440/), and will check out the latest one
 before updating. To update to the latest commit, add `--vcs-ref=HEAD`. You can use any
-other Git ref you want.
+other ref you want.
 
 When updating, Copier will do its best to respect your project evolution by using the
 answers you provided when copied last time. However, sometimes it's impossible for
@@ -50,6 +59,12 @@ conflict in one of two ways, controlled with the `--conflict` option:
 
 If the update results in conflicts, _you should review those manually_ before
 committing.
+
+!!! note
+
+    The `--conflict` option is currently only honored for Git-tracked projects. When
+    updating a Mercurial-tracked project, Copier always writes inline conflict markers
+    and then fails, listing the conflicting files.
 
 You probably don't want to lose important changes or to include merge conflicts in your
 Git history, but if you aren't careful, it's easy to make mistakes.

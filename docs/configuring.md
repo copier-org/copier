@@ -1117,7 +1117,7 @@ to know available options.
 
 - Format: `List[str]`
 - CLI flags: `-x`, `--exclude`
-- Default value: `["copier.yaml", "copier.yml", "~*", "*.py[co]", "__pycache__", ".git", ".DS_Store", ".svn"]` <!-- rumdl-disable-line MD013 -->
+- Default value: `["copier.yaml", "copier.yml", "~*", "*.py[co]", "__pycache__", ".git", ".hg", ".DS_Store", ".svn"]` <!-- rumdl-disable-line MD013 -->
 
 [Patterns](#patterns-syntax) for files/folders that must not be copied. These patterns
 are evaluated against destination paths, not template/source paths.
@@ -1991,8 +1991,8 @@ in `copier.yml`.
 The path to the answers file must be expressed relative to the project root, because:
 
 - Its value must be available at render time.
-- It is used to update projects, and for that a project must be git-tracked. So, the
-    file must be in the repo anyway.
+- It is used to update projects, and for that a project must be VCS-tracked (Git or
+    Mercurial). So, the file must be in the repo anyway.
 
 ### Applying multiple templates to the same subproject
 

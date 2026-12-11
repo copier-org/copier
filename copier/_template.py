@@ -208,6 +208,8 @@ class Template:
 
             - A local path.
             - A Git url. Note: if something fails, prefix the URL with `git+`.
+            - A Mercurial url. Prefix it with `hg+`, or use `ssh://hg@host/path` or a
+              local clone containing a `.hg` directory.
 
         ref:
             The tag to checkout in the template.
