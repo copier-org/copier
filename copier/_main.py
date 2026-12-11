@@ -1354,15 +1354,14 @@ class Worker:
         """
         self._check_unsafe("update")
         # Check all you need is there
-        if self.subproject.vcs != "git":
-            # A repository that this Git cannot read (e.g., a SHA-256 repository
-            # with an old Git) looks untracked, so show why Git rejected it.
-            message = "Updating is only supported in git-tracked subprojects"
-            if reason := get_git_repo_error(self.subproject.local_abspath):
-                raise UserMessageError(
-                    f"{message}:\n{indent(reason.expandtabs(4), '    ')}"
-                )
-            raise UserMessageError(f"{message}.")
+        if reason := get_git_repo_error(self.subproject.local_abspath):
+            # Git rejected the destination: it is either not a Git repository or
+            # one that this Git cannot read (e.g., a SHA-256 repository with an
+            # old Git), so show why Git rejected it.
+            raise UserMessageError(
+                "Updating is only supported in git-tracked subprojects:\n"
+                f"{indent(reason.expandtabs(4), '    ')}"
+            )
         if self.subproject.is_dirty():
             raise UserMessageError(
                 "Destination repository is dirty; cannot continue. "

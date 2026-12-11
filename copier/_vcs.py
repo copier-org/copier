@@ -129,13 +129,16 @@ def get_git_repo_error(path: StrOrPath) -> str:
         path: The path to check.
 
     Returns:
-        The error reported by Git, or an empty string if Git cannot run.
+        The error reported by Git if it fails to detect a repository, or an
+        empty string if Git succeeds or cannot run.
     """
     try:
-        _, _, stderr = get_git(path)["rev-parse", "--show-toplevel"].run(retcode=None)
+        retcode, _, stderr = get_git(path)["rev-parse", "--show-toplevel"].run(
+            retcode=None
+        )
     except OSError:
         return ""
-    return stderr.strip()
+    return stderr.strip() if retcode else ""
 
 
 def is_git_shallow_repo(path: StrOrPath) -> bool:
