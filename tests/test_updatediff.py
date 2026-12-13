@@ -2822,6 +2822,67 @@ def test_update_sha256_repository(tmp_path_factory: pytest.TempPathFactory) -> N
     assert load_answersfile_data(dst).get("_commit") == "v2"
 
 
+@pytest.mark.skipif(
+    get_git_version() < Version("2.29.0"),
+    reason="Git v2.29.0+ is required for SHA-256 repositories",
+)
+def test_update_sha256_repository_inline_conflict(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "line 1\n",
+                "obsolete.txt": "remove me\n",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        git("init", "--object-format=sha256")
+        Path("README.md").write_text("line 1 changed by project\n")
+        git("add", ".")
+        git("commit", "-m", "v1")
+
+    with local.cwd(src):
+        build_file_tree({"README.md": "line 1 changed by template\n"})
+        Path("obsolete.txt").unlink()
+        git_save(message="v2", tag="v2")
+
+    run_update(dst, defaults=True, overwrite=True, conflict="inline")
+
+    assert (dst / "README.md").read_text() == dedent(
+        """\
+        <<<<<<< before updating
+        line 1 changed by project
+        =======
+        line 1 changed by template
+        >>>>>>> after updating
+        """
+    )
+    assert not (dst / "obsolete.txt").exists()
+    assert load_answersfile_data(dst).get("_commit") == "v2"
+    with local.cwd(dst):
+        stage_entries = split_nul(git("ls-files", "-z", "--stage", "--", "README.md"))
+        stages = []
+        for entry in stage_entries:
+            meta, path = entry.split("\t", 1)
+            _, oid, stage = meta.split()
+            assert path == "README.md"
+            assert len(oid) == 64
+            stages.append(stage)
+        assert stages == ["1", "2", "3"]
+        assert "UU README.md" in split_nul(git("status", "-z", "--porcelain"))
+
+
 def test_update_unreadable_git_repository(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
