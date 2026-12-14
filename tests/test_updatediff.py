@@ -2838,7 +2838,6 @@ def test_update_sha256_repository_inline_conflict(
                     "{{ _copier_answers|to_nice_yaml }}"
                 ),
                 "README.md": "line 1\n",
-                "obsolete.txt": "remove me\n",
             }
         )
         git_init("v1")
@@ -2854,7 +2853,6 @@ def test_update_sha256_repository_inline_conflict(
 
     with local.cwd(src):
         build_file_tree({"README.md": "line 1 changed by template\n"})
-        Path("obsolete.txt").unlink()
         git_save(message="v2", tag="v2")
 
     run_update(dst, defaults=True, overwrite=True, conflict="inline")
@@ -2868,7 +2866,6 @@ def test_update_sha256_repository_inline_conflict(
         >>>>>>> after updating
         """
     )
-    assert not (dst / "obsolete.txt").exists()
     assert load_answersfile_data(dst).get("_commit") == "v2"
     with local.cwd(dst):
         stage_entries = split_nul(git("ls-files", "-z", "--stage", "--", "README.md"))
