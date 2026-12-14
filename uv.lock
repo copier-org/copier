@@ -2,18 +2,18 @@ version = 1
 revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
-    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest'",
-    "python_full_version >= '3.15' and extra == 'group-6-copier-compat-highest' and extra != 'group-6-copier-compat-lowest'",
-    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-highest' and extra != 'group-6-copier-compat-lowest'",
-    "python_full_version == '3.14.*' and extra != 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest'",
-    "python_full_version == '3.13.*' and extra != 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest'",
-    "python_full_version < '3.13' and extra != 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest'",
-    "python_full_version < '3.15' and extra == 'group-6-copier-compat-highest' and extra != 'group-6-copier-compat-lowest'",
-    "python_full_version < '3.15' and extra != 'group-6-copier-compat-highest' and extra != 'group-6-copier-compat-lowest'",
+    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
+    "python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
 ]
 conflicts = [[
-    { package = "copier", group = "compat-highest" },
     { package = "copier", group = "compat-lowest" },
+    { package = "copier", group = "main" },
 ]]
 
 [[package]]
@@ -300,29 +300,29 @@ source = { editable = "." }
 dependencies = [
     { name = "colorama" },
     { name = "dunamai", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "dunamai", version = "1.26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "dunamai", version = "1.26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "funcy", version = "1.17", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "funcy", version = "2.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "funcy", version = "2.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "jinja2" },
     { name = "jinja2-ansible-filters", version = "1.3.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "jinja2-ansible-filters", version = "1.3.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "jinja2-ansible-filters", version = "1.3.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "packaging", version = "23.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "plumbum", version = "1.6.9", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "plumbum", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
-    { name = "pydantic", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.12.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.14.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "plumbum", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "pydantic", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.12.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.14.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pygments" },
     { name = "pyyaml" },
     { name = "questionary", version = "1.8.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "questionary", version = "2.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "questionary", version = "2.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 
 [package.dev-dependencies]
@@ -337,10 +337,10 @@ compat-lowest = [
     { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" } },
     { name = "plumbum", version = "1.6.9", source = { registry = "https://pypi.org/simple" } },
     { name = "plumbum-stubs" },
-    { name = "pydantic", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.12.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "pydantic", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.12.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
     { name = "pygments" },
     { name = "pyyaml" },
     { name = "questionary", version = "1.8.1", source = { registry = "https://pypi.org/simple" } },
@@ -385,7 +385,6 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-compat-highest = []
 compat-lowest = [
     { name = "colorama", specifier = "==0.4.6" },
     { name = "dunamai", specifier = "==1.12.0" },
@@ -573,7 +572,7 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c5/62/edf5352d8ce1371129ccfe971e6de3a1ce4dc7f9bdc80390fb79856b78d4/dunamai-1.26.3.tar.gz", hash = "sha256:fe2f732186710ee5048044fdbef6c76c6afbb9ee7de4f6d00cf34256e9ec2e7f", size = 46820, upload-time = "2026-10-14T20:13:30.921Z" }
 wheels = [
@@ -721,8 +720,8 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "jinja2", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
-    { name = "pyyaml", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "jinja2", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "pyyaml", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1a/27/fa186af4b246eb869ffca8ffa42d92b05abaec08c99329e74d88b2c46ec7/jinja2-ansible-filters-1.3.2.tar.gz", hash = "sha256:07c10cf44d7073f4f01102ca12d9a2dc31b41d47e4c61ed92ef6a6d2669b356b", size = 16945, upload-time = "2022-06-30T14:08:50.775Z" }
 wheels = [
@@ -1039,9 +1038,9 @@ dependencies = [
     { name = "mergedeep" },
     { name = "mkdocs-get-deps" },
     { name = "packaging", version = "23.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pyyaml" },
     { name = "pyyaml-env-tag" },
     { name = "watchdog" },
@@ -1072,7 +1071,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mergedeep" },
     { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pyyaml" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ce/25/b3cccb187655b9393572bde9b09261d267c3bf2f2cdabe347673be5976a6/mkdocs_get_deps-0.2.2.tar.gz", hash = "sha256:8ee8d5f316cdbbb2834bc1df6e69c08fe769a83e040060de26d3c19fad3599a1", size = 11047, upload-time = "2026-03-10T02:46:33.632Z" }
@@ -1169,7 +1168,7 @@ dependencies = [
     { name = "librt", marker = "platform_python_implementation != 'PyPy'" },
     { name = "mypy-extensions" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4a/3c/78ecece71ee4b5445389a4ccd11627cfb9c69e4de554d11060171f376305/mypy-2.4.1.tar.gz", hash = "sha256:63b590965691e540a335fa74dadf31a7069142f6b72e234689bbd244edf55623", size = 4066728, upload-time = "2026-10-28T19:23:13.286Z" }
@@ -1368,7 +1367,7 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6c/d2/578712a979a50e9aba08ea173a38e7598461130d3c9899f176373bc03280/plumbum-2.0.2.tar.gz", hash = "sha256:233751d7819c9e6743ec1c2405927eb4fa52a284c7b894bd10e28106a9309a92", size = 390799, upload-time = "2026-07-22T04:13:12.157Z" }
 wheels = [
@@ -1416,11 +1415,11 @@ dependencies = [
     { name = "markdown" },
     { name = "markupsafe" },
     { name = "packaging", version = "23.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pyyaml" },
     { name = "pyyaml-env-tag" },
     { name = "watchdog" },
@@ -1447,9 +1446,9 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 dependencies = [
-    { name = "annotated-types", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic-core", version = "2.10.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "annotated-types", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic-core", version = "2.10.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/df/e8/4f94ebd6972eff3babcea695d9634a4d60bea63955b9a4a413ec2fd3dd41/pydantic-2.4.2.tar.gz", hash = "sha256:94f336138093a5d7f426aac732dcfe7ab4eb4da243c88f891d65deb4a2556ee7", size = 654020, upload-time = "2023-09-28T07:08:37.324Z" }
 wheels = [
@@ -1464,9 +1463,9 @@ resolution-markers = [
     "python_full_version == '3.13.*'",
 ]
 dependencies = [
-    { name = "annotated-types", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic-core", version = "2.20.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-extensions", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "annotated-types", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic-core", version = "2.20.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-extensions", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8b/7b/23dc30fba5793d7be3307f33bebb36e08f78f8af9c03fce608833f01bebd/pydantic-2.8.0.tar.gz", hash = "sha256:d970ffb9d030b710795878940bd0489842c638e7252fc4a19c3ae2f7da4d6141", size = 738772, upload-time = "2024-07-01T15:56:14.978Z" }
 wheels = [
@@ -1481,10 +1480,10 @@ resolution-markers = [
     "python_full_version == '3.14.*'",
 ]
 dependencies = [
-    { name = "annotated-types", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic-core", version = "2.41.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-extensions", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-inspection", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "annotated-types", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic-core", version = "2.41.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-extensions", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-inspection", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c3/da/b8a7ee04378a53f6fefefc0c5e05570a3ebfdfa0523a878bcd3b475683ee/pydantic-2.12.0.tar.gz", hash = "sha256:c1a077e6270dbfb37bfd8b498b3981e2bb18f68103720e51fa6c306a5a9af563", size = 814760, upload-time = "2025-10-07T15:58:03.467Z" }
 wheels = [
@@ -1499,10 +1498,10 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "annotated-types", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "pydantic-core", version = "2.50.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-extensions", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
-    { name = "typing-inspection", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "annotated-types", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pydantic-core", version = "2.50.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-extensions", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "typing-inspection", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6b/fb/6e44b63b26efea1cec48c26d8362313310202ef5ed6e7a52f1669e64e2cd/pydantic-2.14.0.tar.gz", hash = "sha256:8a51a7aaddd60f55566d1f07bdd87b92b463903f39a8f26b71a06314cd1548ae", size = 898613, upload-time = "2026-10-08T14:34:48.341Z" }
 wheels = [
@@ -1518,10 +1517,10 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "annotated-types", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
-    { name = "pydantic-core", version = "2.50.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
-    { name = "typing-extensions", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
-    { name = "typing-inspection", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "annotated-types", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "pydantic-core", version = "2.50.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "typing-extensions", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "typing-inspection", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9f/d5/b4867fa7c7f04c34997d7d8aad744f64d210bb99d67cf18bf3fb1eea1aed/pydantic-2.14.2.tar.gz", hash = "sha256:fb7b2db6cefe8414dd612edeede49c4c433acb0432b0f92b95024e45f66c505d", size = 911596, upload-time = "2026-10-29T16:37:12.476Z" }
 wheels = [
@@ -1536,7 +1535,7 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "typing-extensions", marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/af/31/8e466c6ed47cddf23013d2f2ccf3fdb5b908ffa1d5c444150c41690d6eca/pydantic_core-2.10.1.tar.gz", hash = "sha256:0f8682dbdd2f67f8e1edddcbffcc29f60a6182b4901c367fc8c1c40d30bb0a82", size = 347316, upload-time = "2023-09-26T11:29:14.869Z" }
 wheels = [
@@ -1576,7 +1575,7 @@ resolution-markers = [
     "python_full_version == '3.13.*'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "typing-extensions", marker = "(python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7d/fa/9802d053f33dbcf110d46e3f28667b06cd764b164f1e3f4189848cdd6e78/pydantic_core-2.20.0.tar.gz", hash = "sha256:366be8e64e0cb63d87cf79b4e1765c0703dd6313c729b22e7b9e378db6b96877", size = 388463, upload-time = "2024-06-25T01:10:23.469Z" }
 wheels = [
@@ -1625,7 +1624,7 @@ resolution-markers = [
     "python_full_version == '3.14.*'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "typing-extensions", marker = "(python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7d/14/12b4a0d2b0b10d8e1d9a24ad94e7bbb43335eaf29c0c4e57860e8a30734a/pydantic_core-2.41.1.tar.gz", hash = "sha256:1ad375859a6d8c356b7704ec0f547a58e82ee80bb41baa811ad710e124bc8f2f", size = 454870, upload-time = "2025-10-07T10:50:45.974Z" }
 wheels = [
@@ -1717,7 +1716,7 @@ resolution-markers = [
     "python_full_version >= '3.15'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-highest' and extra == 'group-6-copier-compat-lowest')" },
+    { name = "typing-extensions", marker = "(python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e6/6d/196e8c819e0e934f35a1a33b3530396feadb0af4ca38fe9f995249e55794/pydantic_core-2.50.0.tar.gz", hash = "sha256:84d2d38f7d163c4dec292f379e9de1960c661795442aca6c90d706436cb3749e", size = 513355, upload-time = "2026-10-08T14:30:58.245Z" }
 wheels = [
@@ -1854,7 +1853,7 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "typing-extensions", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/af/8e/23ec1021834e35041fbb2f10946141e6acdfd39379c45cc4d65a4e8a1d98/pydantic_core-2.50.2.tar.gz", hash = "sha256:1b0e8dc3932cf4e9ed5727570325cacc716b9409ffc794a221c0ccc72e8eb775", size = 518711, upload-time = "2026-10-29T16:34:57.465Z" }
 wheels = [
@@ -2016,7 +2015,7 @@ dependencies = [
     { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging", version = "23.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pluggy" },
     { name = "pygments" },
 ]
@@ -2170,7 +2169,7 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "prompt-toolkit", marker = "extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "prompt-toolkit", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f6/45/eafb0bba0f9988f6a2520f9ca2df2c82ddfa8d67c95d6625452e97b204a5/questionary-2.1.1.tar.gz", hash = "sha256:3d7e980292bb0107abaa79c68dd3eee3c561b83a0f89ae482860b181c8bd412d", size = 25845, upload-time = "2025-08-28T19:00:20.851Z" }
 wheels = [
@@ -2343,7 +2342,7 @@ name = "typing-inspection"
 version = "0.4.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version >= '3.14' or extra == 'group-6-copier-compat-highest' or extra != 'group-6-copier-compat-lowest'" },
+    { name = "typing-extensions", marker = "python_full_version >= '3.14' or extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a3/26/b09b8010994eccc3c09092e6b34058f36a460eea2d4c3e8b910c695975a0/typing_inspection-0.4.4.tar.gz", hash = "sha256:547274fa6b0a561ccf549cc9524b999a578e737d015d8709d021f9d0d13bea47", size = 76928, upload-time = "2026-08-12T12:37:25.997Z" }
 wheels = [
