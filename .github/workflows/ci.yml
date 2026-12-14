@@ -33,6 +33,7 @@ jobs:
       MISE_ENV: ${{ matrix.resolution }}
       PYTEST_ADDOPTS: --cov=./ --cov-report=xml ${{ github.event.inputs.pytest_addopts }}
       UV_PYTHON: ${{ matrix.python-version }}
+      SETUPTOOLS_SCM_DEBUG: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +42,10 @@ jobs:
         uses: jdx/mise-action@v5
         with:
           version: ${{ env.MISE_VERSION }}
+      - name: DEBUG
+        run: |
+          mise exec --no-deps -- python -c "import shutil,subprocess; print(shutil.which('git')); r=subprocess.run(['git','--git-dir','.git','rev-parse','--show-prefix'],capture_output=True,text=True); print(r)"
+        if: matrix.os == 'windows-latest'
       - name: Run pytest
         run: mise run test
       - name: Upload coverage to Codecov
