@@ -14,13 +14,10 @@ uv = "0.13.15"
 
 [deps.uv]
 auto = true
-run = "uv sync --locked --group compat-{{ vars.resolution }}"
+run = "uv sync --locked {% if vars.resolution is defined %}--group compat-{{ vars.resolution }}{% endif %}"
 
 [env]
 GIT_EXTERNAL_DIFF = "difft"
-
-[vars]
-resolution = "highest"
 
 [tasks.changelog]
 description = "Prepend a release section for unreleased changes to CHANGELOG.md"
