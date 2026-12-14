@@ -1728,11 +1728,25 @@ class Worker:
                 self.answers = AnswersMap(external=self._external_data())
                 with suppress(AttributeError):
                     del self.subproject.last_answers
+            # Files the old template rendered but the user deleted from the
+            # project (absent from the snapshot). They must not be recreated by
+            # the refresh below, unless they match `skip_if_exists`.
+            files_removed = [
+                relpath
+                for relpath in _iter_relative_files(old_root)
+                if relpath != self.answers_relpath
+                and not _entry_exists(snapshot_root / subproject_subdir / relpath)
+            ]
             # Refresh the project working copy with the new template content.
             with replace(self, quiet=True) as current_worker:
                 current_worker.run_copy()
                 self.answers = current_worker.answers
                 self.answers.external = self._external_data()
+            # Skip patterns must use the answers loaded or migrated during the
+            # update, so filter only now.
+            for relpath in files_removed:
+                if not self.match_skip(relpath):
+                    _remove_entry(subproject_root / relpath)
             # Render the new template into a clean directory.
             with replace(
                 self,
@@ -1753,7 +1767,11 @@ class Worker:
             ) as new_worker:
                 new_worker.run_copy()
             self._reconcile_with_merge(
-                snapshot_root, old_root, new_root, subproject_root
+                snapshot_root / subproject_subdir,
+                old_root,
+                new_root,
+                subproject_root,
+                {str(p) for p in files_removed},
             )
         with Phase.use(Phase.MIGRATE):
             self._execute_tasks(
@@ -1766,6 +1784,7 @@ class Worker:
         old_root: Path,
         new_root: Path,
         project_root: Path,
+        files_removed: set[str],
     ) -> None:
         """Replay the template's evolution onto the project via 3-way merges.
 
@@ -1774,6 +1793,8 @@ class Worker:
             old_root: Rendering of the old template.
             new_root: Rendering of the new template.
             project_root: Live project subtree to update in place.
+            files_removed: Files the user deleted from the project; they must
+                not be recreated.
         """
         if self.pretend:
             # Nothing must be touched on disk in pretend mode; the render phase
@@ -1783,17 +1804,18 @@ class Worker:
         rejected_paths: set[Path] = set()
         kept_paths: set[Path] = set()
         for relpath in _iter_relative_files(old_root, new_root):
-            if relpath != self.answers_relpath:
-                self._reconcile_path(
-                    relpath,
-                    snapshot_root,
-                    project_root,
-                    old_root,
-                    new_root,
-                    merged_paths,
-                    rejected_paths,
-                    kept_paths,
-                )
+            if relpath == self.answers_relpath or str(relpath) in files_removed:
+                continue
+            self._reconcile_path(
+                relpath,
+                snapshot_root,
+                project_root,
+                old_root,
+                new_root,
+                merged_paths,
+                rejected_paths,
+                kept_paths,
+            )
         # Remove directories that became empty after deletions, mirroring the
         # git engine's behavior of pruning directories dropped from the template.
         for directory in sorted(

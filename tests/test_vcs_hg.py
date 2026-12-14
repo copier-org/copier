@@ -509,3 +509,103 @@ def test_run_update_hg_conflict_rej_symlink_keeps_user_version(
         run_update(proj, defaults=True, overwrite=True, quiet=True, conflict="rej")
     assert (proj / "link.txt").readlink() == Path("c.txt")
     assert not list(proj.glob("*.rej"))
+
+
+def _hg_save(hg: BaseCommand, path: Path, tag: str | None = None) -> None:
+    _hg_init(hg, path)
+    _hg_commit(hg, path, tag or "save", tag=tag)
+
+
+def test_run_update_hg_uses_updated_skip_answers(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    """`skip_if_exists` is evaluated against the answers migrated during update."""
+    src, proj = tmp_path / "template", tmp_path / "proj"
+    build_file_tree(
+        {
+            src / "copier.yml": (
+                'kept_file: first.txt\n_skip_if_exists:\n  - "{{ kept_file }}"\n'
+            ),
+            src / ".copier-answers.yml.jinja": "{{ _copier_answers|tojson }}\n",
+            src / "first.txt": "template v1\n",
+            src / "second.txt": "template v1\n",
+            src / "other.txt": "other\n",
+        }
+    )
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    run_copy(
+        f"hg+{src}", proj, data={"kept_file": "first.txt"}, defaults=True, quiet=True
+    )
+    build_file_tree({proj / "second.txt": "user content\n"})
+    (proj / "other.txt").unlink()
+    _hg_save(hg, proj)
+    build_file_tree(
+        {src / "first.txt": "template v2\n", src / "second.txt": "template v2\n"}
+    )
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(
+        proj,
+        data={"kept_file": "second.txt"},
+        defaults=True,
+        overwrite=True,
+        quiet=True,
+    )
+    assert (proj / "first.txt").read_text() == "template v2\n"
+    assert (proj / "second.txt").read_text() == "user content\n"
+    assert not (proj / "other.txt").exists()
+
+
+def test_run_update_hg_recreates_deleted_skip_file(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    """A `skip_if_exists` file deleted by the user is recreated on update."""
+    src, proj = tmp_path / "template", tmp_path / "proj"
+    build_file_tree(
+        {
+            src / "copier.yml": (
+                "directory: default-directory\n"
+                '_skip_if_exists:\n  - "{{ directory }}/keep.txt"\n'
+            ),
+            src / ".copier-answers.yml.jinja": "{{ _copier_answers|tojson }}\n",
+            src / "{{ directory }}" / "keep.txt": "template v1\n",
+            src / "other.txt": "other v1\n",
+        }
+    )
+    _hg_init(hg, src)
+    _hg_commit(hg, src, "v1", tag="1.0.0")
+    run_copy(f"hg+{src}", proj, data={"directory": "app"}, defaults=True, quiet=True)
+    (proj / "app" / "keep.txt").unlink()
+    _hg_save(hg, proj)
+    build_file_tree(
+        {
+            src / "{{ directory }}" / "keep.txt": "template v2\n",
+            src / "other.txt": "other v2\n",
+        }
+    )
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (proj / "app" / "keep.txt").read_text() == "template v2\n"
+
+
+def test_run_update_hg_project_in_repo_subdirectory(
+    tmp_path: Path, hg: BaseCommand
+) -> None:
+    """Updating a project that lives in a subdirectory of an hg repo works."""
+    src, repo = tmp_path / "template", tmp_path / "repo"
+    proj = repo / "sub"
+    _template_with(
+        hg,
+        src,
+        {src / "g.txt.jinja": "v1\n", src / "other.txt": "other v1\n"},
+    )
+    repo.mkdir()
+    _hg_init(hg, repo)
+    run_copy(f"hg+{src}", proj, data={"name": "World"}, defaults=True, quiet=True)
+    (proj / "other.txt").unlink()
+    _hg_commit(hg, repo, "initial")
+    build_file_tree({src / "g.txt.jinja": "v2\n", src / "other.txt": "other v2\n"})
+    _hg_commit(hg, src, "v2", tag="2.0.0")
+    run_update(proj, defaults=True, overwrite=True, quiet=True)
+    assert (proj / "g.txt").read_text() == "v2\n"
+    assert not (proj / "other.txt").exists()
