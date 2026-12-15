@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import field, replace
 from filecmp import dircmp
 from fnmatch import fnmatchcase
-from functools import cache, cached_property, partial, wraps
+from functools import cached_property, partial, wraps
 from itertools import chain
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from shutil import rmtree
@@ -33,7 +33,6 @@ from typing import (
 )
 from unicodedata import normalize
 
-from jinja2 import Template as JinjaTemplate
 from jinja2.exceptions import TemplateError
 from jinja2.utils import import_string
 from packaging.version import Version
@@ -698,18 +697,13 @@ class Worker:
         3. Copier default.
         """
         path = self.answers_file or self.template.answers_relpath
-        template = self._compile_string(str(path))
+        template = self.jinja_env.from_string(str(path))
         # HACK: Override `_copier_conf.answers_file` in the render context to
         # avoid infinite recursion when accessing it in a Jinja context hook via
         # `copier-templates-extensions`.
         context = self._render_context()
         context["_copier_conf"]["answers_file"] = ""
         return Path(template.render(**context))
-
-    @cached_property
-    def _compile_string(self) -> Callable[[str], JinjaTemplate]:
-        """Compile each template string only once."""
-        return cache(self.jinja_env.from_string)
 
     @cached_property
     def all_exclusions(self) -> Sequence[str]:
@@ -880,12 +874,10 @@ class Worker:
                 # suffix is empty, fallback to copy
                 new_content = src_abspath.read_bytes()
             else:
-                ctx = get_yield_context(self.jinja_env)
-                ctx.yield_name = ctx.yield_iterable = None
                 new_content = tpl.render(
                     **self._render_context(), **(extra_context or {})
                 ).encode()
-                if ctx.yield_name:
+                if get_yield_context(self.jinja_env).yield_name:
                     raise YieldTagInFileError(
                         f"File {src_relpath} contains a yield tag, but it is not allowed."
                     )
@@ -1206,10 +1198,7 @@ class Worker:
             extra_context:
                 Additional variables to use for rendering the template.
         """
-        tpl = self._compile_string(string)
-        # Compiling resets the yield context, so a cached template must reset it too.
-        ctx = get_yield_context(self.jinja_env)
-        ctx.yield_name = ctx.yield_iterable = None
+        tpl = self.jinja_env.from_string(string)
         return tpl.render(**self._render_context(), **(extra_context or {}))
 
     def _render_value(
