@@ -127,17 +127,9 @@ disable_error_code = ["import-not-found"]
 cmd = "pytest --cov-report html --cov copier copier tests"
 help = "generate an HTML report of the coverage"
 
-[tool.poe.tasks.dev-setup]
-script = "devtasks:dev_setup"
-help = "set up local development environment"
-
 [tool.poe.tasks.docs]
 cmd = "mkdocs serve"
 help = "start local docs server"
-
-[tool.poe.tasks.lint]
-script = "devtasks:lint"
-help = "check (and auto-fix) style with prek"
 
 [tool.poe.tasks.test]
 cmd = "pytest --color=yes"

@@ -69,27 +69,8 @@ integration.
     [Sharing Git credentials with your container](https://code.visualstudio.com/remote/advancedcontainers/sharing-git-credentials)
     for details.
 
-For local or more complex setups, continue reading.
-
-We use [mise](https://mise.jdx.dev/), which you'll need to install into your host
-environment, to provide a reproducible development environment.
-
-### Without mise
-
-For some reasons you might want to avoid installing mise in your system. Maybe you don't
-have enough permissions or you just don't want to add yet another tool to your system.
-
-You can use standard Python tooling such as [uv][] and a valid Python installation
-installed in an imperative manner of your choice, e.g. using uv as well.
-
-However, you won't be able to auto-lint or auto-format code without mise. If you don't
-have mise installed but you have Docker or Podman, you can run `poe lint` and get
-similar results. It will use a container to install mise, and mise to install the
-formatters.
-
-If you still don't have Docker or Podman, don't worry. You can push your changes without
-formatting. As long as you give Copier maintainers permissions to change your PR, a bot
-will kindly auto-format code for you and push it back to your branch.
+For local development on the native host, you'll need to
+[install mise](https://mise.jdx.dev/) to provide a reproducible development environment.
 
 [uv]: https://docs.astral.sh/uv/
 
@@ -129,7 +110,7 @@ Ready to contribute? Here's how to set up the project for local development.
 
     ```shell
     mise run test
-    uv run poe lint
+    prek run -a
     ```
 
     `mise run test` sets up the same environment as CI; `uv run poe test` works too.
