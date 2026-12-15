@@ -1685,7 +1685,7 @@ class Worker:
                         ):
                             perms_sha_mode, path = line.split("\t", 1)
                             perms, sha, _ = perms_sha_mode.split()
-                            input_lines.append(f"0 {'0' * 40}\t{path}")
+                            input_lines.append(f"0 {'0' * len(sha)}\t{path}")
                             input_lines.append(f"{perms} {sha} 2\t{path}")
                             with suppress(ProcessExecutionError):
                                 # The following command will fail
