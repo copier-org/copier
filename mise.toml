@@ -14,7 +14,7 @@ uv = "0.13.15"
 
 [deps.uv]
 auto = true
-run = "uv sync --locked {% if vars.resolution is defined %}--group compat-{{ vars.resolution }}{% endif %}"
+run = "uv sync --locked --all-groups"
 
 [env]
 GIT_EXTERNAL_DIFF = "difft"
