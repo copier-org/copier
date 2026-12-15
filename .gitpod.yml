@@ -19,4 +19,4 @@ ports:
     onOpen: notify
 
 tasks:
-  - init: mise trust && mise install && uv run poe dev-setup
+  - init: mise trust && mise install
