@@ -96,7 +96,6 @@ module = [
   "funcy",
   "pexpect.*",
   "plumbum.*",
-  "poethepoet.app",
 ]
 ignore_missing_imports = true
 

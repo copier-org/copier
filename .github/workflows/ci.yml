@@ -38,9 +38,14 @@ jobs:
         uses: jdx/mise-action@v5
         with:
           version: ${{ env.MISE_VERSION }}
+      - name: Run mypy
+        run: prek run mypy --all-files
       - name: Run pytest
+        id: pytest
+        if: ${{ !cancelled() }}
         run: mise run test
       - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && steps.pytest.outcome == 'success' }}
         continue-on-error: true
         uses: codecov/codecov-action@v7
         env:
@@ -63,4 +68,4 @@ jobs:
         with:
           version: ${{ env.MISE_VERSION }}
       - name: Run prek
-        run: prek run --all-files --show-diff-on-failure
+        run: prek run --all-files --show-diff-on-failure --skip mypy
