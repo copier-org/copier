@@ -62,6 +62,13 @@ For local development with a similar experience, we also offer a
 [VS Code dev container](https://code.visualstudio.com/docs/devcontainers/containers)
 integration.
 
+!!! tip
+
+    To use your Git SSH credentials inside the dev container, share them via an SSH
+    agent running on your host. See
+    [Sharing Git credentials with your container](https://code.visualstudio.com/remote/advancedcontainers/sharing-git-credentials)
+    for details.
+
 For local or more complex setups, continue reading.
 
 We use [mise](https://mise.jdx.dev/), which you'll need to install into your host
