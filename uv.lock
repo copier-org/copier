@@ -347,7 +347,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "inline-snapshot", specifier = "==0.36.1" },
+    { name = "inline-snapshot", specifier = "==0.38.0" },
     { name = "mypy", specifier = "==2.4.1" },
     { name = "pexpect", specifier = "==4.9.0" },
     { name = "poethepoet", specifier = "==0.49.0" },
@@ -574,7 +574,7 @@ wheels = [
 
 [[package]]
 name = "inline-snapshot"
-version = "0.36.1"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asttokens" },
@@ -583,9 +583,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0e/80/13c7576e62fd189e9ff86a18e32a9bfcc04189baee617eef5f647df44a0f/inline_snapshot-0.36.1.tar.gz", hash = "sha256:ff57828c691eaafe03426de25f2c21a1e382905dcbe110934df862297e8c5f8a", size = 2563979, upload-time = "2026-10-12T06:54:49.294Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b9/31/b0fd9b9193b2b5bbf0efe31db63a8d2dcd2afbcb3b903e92710f99ac8df4/inline_snapshot-0.38.0.tar.gz", hash = "sha256:0bc97da311335762c6d32796244c989a7fa52a4ae243dba406a2b50138759586", size = 2578620, upload-time = "2026-12-13T05:29:06.188Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/da/762ca1a2067ca3401243e8737815e98df5c38c8b1fea20c7f310054f3416/inline_snapshot-0.36.1-py3-none-any.whl", hash = "sha256:9d795198efcf956670a8ed588c85708dd3575a08341c63e2b34745a2ba0c6245", size = 98532, upload-time = "2026-10-12T06:54:47.275Z" },
+    { url = "https://files.pythonhosted.org/packages/74/9a/017b53d6624dc618c902e8593866edc6dc71549aafa23edddb64aaf5a12a/inline_snapshot-0.38.0-py3-none-any.whl", hash = "sha256:d19bbd4489a54ccea0e84f8b0f16a65ef20730d7a07f8d71aaddc0a59f11a2f3", size = 107054, upload-time = "2026-12-13T05:29:04.678Z" },
 ]
 
 [[package]]
