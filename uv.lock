@@ -3,12 +3,12 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
-    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
     "python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
     "python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
-    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
 ]
 conflicts = [[
@@ -304,8 +304,8 @@ dependencies = [
     { name = "funcy", version = "1.17", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
     { name = "funcy", version = "2.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "jinja2" },
-    { name = "jinja2-ansible-filters", version = "1.3.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "jinja2-ansible-filters", version = "1.3.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "jinja2-ansible-filters", version = "1.3.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
+    { name = "jinja2-ansible-filters", version = "1.3.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
     { name = "packaging", version = "23.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
     { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
@@ -697,14 +697,16 @@ name = "jinja2-ansible-filters"
 version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version < '3.13'",
+    "python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
+    "python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
 ]
 dependencies = [
-    { name = "jinja2", marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "pyyaml", marker = "extra == 'group-6-copier-compat-lowest'" },
+    { name = "jinja2", marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
+    { name = "pyyaml", marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bc/30/2a0e94ff558bea376f48beedfcdaaa2de46fee6c4ae0fd18db94f066f3fe/jinja2-ansible-filters-1.3.1.tar.gz", hash = "sha256:baa04873c2d31a82df67f5a313988630fb713c625d858226314d283f0b12879a", size = 16772, upload-time = "2022-04-14T23:23:45.198Z" }
 wheels = [
@@ -717,11 +719,10 @@ version = "1.3.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15'",
-    "python_full_version < '3.15'",
 ]
 dependencies = [
-    { name = "jinja2", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
-    { name = "pyyaml", marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "jinja2", marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
+    { name = "pyyaml", marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1a/27/fa186af4b246eb869ffca8ffa42d92b05abaec08c99329e74d88b2c46ec7/jinja2-ansible-filters-1.3.2.tar.gz", hash = "sha256:07c10cf44d7073f4f01102ca12d9a2dc31b41d47e4c61ed92ef6a6d2669b356b", size = 16945, upload-time = "2022-06-30T14:08:50.775Z" }
 wheels = [
