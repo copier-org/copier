@@ -3,12 +3,12 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
-    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
     "python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
     "python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
-    "python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
     "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
 ]
 conflicts = [[
@@ -310,8 +310,8 @@ dependencies = [
     { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
     { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
-    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.15.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
     { name = "plumbum", version = "1.6.9", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
     { name = "plumbum", version = "2.0.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pydantic", version = "2.4.2", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
@@ -1070,8 +1070,8 @@ version = "0.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mergedeep" },
-    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.15.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
     { name = "pyyaml" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ce/25/b3cccb187655b9393572bde9b09261d267c3bf2f2cdabe347673be5976a6/mkdocs_get_deps-0.2.2.tar.gz", hash = "sha256:8ee8d5f316cdbbb2834bc1df6e69c08fe769a83e040060de26d3c19fad3599a1", size = 11047, upload-time = "2026-03-10T02:46:33.632Z" }
@@ -1311,10 +1311,12 @@ name = "platformdirs"
 version = "4.3.6"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version == '3.13.*'",
-    "python_full_version < '3.13'",
+    "python_full_version >= '3.15' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.14.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version == '3.13.*' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main'",
+    "python_full_version < '3.13' and extra == 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
+    "python_full_version < '3.15' and extra != 'group-6-copier-compat-lowest' and extra != 'group-6-copier-main'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/13/fc/128cc9cb8f03208bdbf93d3aa862e16d376844a14f9a0ce5cf4507372de4/platformdirs-4.3.6.tar.gz", hash = "sha256:357fb2acbc885b0419afd3ce3ed34564c13c9b95c89360cd9563f73aa5e2b907", size = 21302, upload-time = "2024-09-17T19:06:50.688Z" }
 wheels = [
@@ -1323,15 +1325,14 @@ wheels = [
 
 [[package]]
 name = "platformdirs"
-version = "4.14.0"
+version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.15'",
-    "python_full_version < '3.15'",
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/40/28/1c058a9143d2304b3078f8dadcbb9dc27f7d3581b5d05157c84869c4cc0d/platformdirs-4.14.0.tar.gz", hash = "sha256:83f009c1e8c5fc36869b5171755b291887bd2cade7965233cdfabd23d754720b", size = 70387, upload-time = "2026-10-28T18:27:30.973Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/2d/ee27732f2e2f29a14cbeaebfb5ffd4cd35e1d4336116dfc868c66b8868e6/platformdirs-4.15.1.tar.gz", hash = "sha256:37a065fca59e22cfaa8774a1782e1583323c7675f6c2561f69a015d6669f6251", size = 90190, upload-time = "2026-12-15T00:35:16.39Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/2b/887969ef4bb53e0cb271dc7c3f4a73d50c5d58bb88aeaae311e3340cd57e/platformdirs-4.14.0-py3-none-any.whl", hash = "sha256:1dadfc59a8a5d7565b3d9270ae8fa71c065595352c4277b41c11ee6c222c4b91", size = 35259, upload-time = "2026-10-28T18:27:29.659Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/ce/807b8c140698bef8dcd0d878ac05772db37971ba7c31f735aaba62632987/platformdirs-4.15.1-py3-none-any.whl", hash = "sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630", size = 95574, upload-time = "2026-12-15T00:35:14.959Z" },
 ]
 
 [[package]]
@@ -1418,8 +1419,8 @@ dependencies = [
     { name = "packaging", version = "26.3", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
     { name = "pathspec", version = "1.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
     { name = "pathspec", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
-    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-6-copier-compat-lowest'" },
-    { name = "platformdirs", version = "4.14.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-6-copier-compat-lowest' or extra == 'group-6-copier-main'" },
+    { name = "platformdirs", version = "4.3.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15' or extra == 'group-6-copier-compat-lowest'" },
+    { name = "platformdirs", version = "4.15.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.15' and extra != 'group-6-copier-compat-lowest') or (extra == 'group-6-copier-compat-lowest' and extra == 'group-6-copier-main')" },
     { name = "pyyaml" },
     { name = "pyyaml-env-tag" },
     { name = "watchdog" },
