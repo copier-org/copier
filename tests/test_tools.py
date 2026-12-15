@@ -3,17 +3,10 @@ from stat import S_IREAD
 from tempfile import TemporaryDirectory
 
 import pytest
-from poethepoet.app import PoeThePoet
 
 from copier._tools import cast_to_bool, split_nul
 
 from .helpers import git
-
-
-def test_types() -> None:
-    """Ensure source code static typing."""
-    result = PoeThePoet(Path())(["types"])
-    assert result == 0
 
 
 @pytest.mark.parametrize(

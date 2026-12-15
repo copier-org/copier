@@ -45,6 +45,15 @@ hooks = [
     require_serial = true,
   },
   {
+    id = "mypy",
+    name = "mypy",
+    entry = "uv run mypy",
+    language = "system",
+    types_or = ["python", "pyi"],
+    pass_filenames = false,
+    require_serial = true,
+  },
+  {
     id = "tombi-format",
     name = "tombi-format",
     entry = "tombi format",
