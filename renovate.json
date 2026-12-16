@@ -5,8 +5,7 @@
     "customManagers:biomeVersions",
     "customManagers:dockerfileVersions",
     "customManagers:githubActionsVersions",
-    "helpers:pinGitHubActionDigests",
-    ":semanticCommitTypeAll(build)"
+    "helpers:pinGitHubActionDigests"
   ],
   "lockFileMaintenance": {
     "enabled": true,
