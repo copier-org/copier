@@ -15,9 +15,14 @@
   "pyenv": {
     "enabled": false
   },
-  "rangeStrategy": "update-lockfile",
   "labels": ["dependencies"],
   "packageRules": [
+    {
+      "description": "Keep declared ranges and only update the lock file within them",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["project.dependencies", "project.optional-dependencies"],
+      "rangeStrategy": "in-range-only"
+    },
     {
       "matchManagers": ["pep621"],
       "matchDepTypes": ["dependency-groups"],
