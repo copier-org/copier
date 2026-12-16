@@ -238,9 +238,9 @@ url_api = "https://api.github.com/repos/j178/prek/releases/assets/844591871"
 provenance = "github-attestations"
 
 [[tools.rumdl]]
-version = "v0.4.2"
+version = "0.4.2"
 backend = "aqua:rvben/rumdl"
-specifiers = ["v0.4.2"]
+specifiers = ["0.4.2"]
 
 [tools.rumdl."platforms.linux-arm64"]
 checksum = "sha256:3e5ba8a7dca71787cb3e1154e13957bc115f07e2254c7b1f755ac0bf37216291"
