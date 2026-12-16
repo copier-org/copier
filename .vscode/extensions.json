@@ -6,6 +6,7 @@
     "editorconfig.editorconfig",
     "ms-python.python",
     "rvben.rumdl",
-    "tombi-toml.tombi"
+    "tombi-toml.tombi",
+    "zizmor.zizmor-vscode"
   ]
 }
