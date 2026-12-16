@@ -15,13 +15,13 @@ jobs:
   autofix:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Install mise
       - name: Install mise
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
 
@@ -30,6 +30,6 @@ jobs:
         continue-on-error: true
       # HACK https://github.com/autofix-ci/action/pull/15
       - run: prek uninstall -t pre-commit -t commit-msg
-      - uses: autofix-ci/action@v1.3
+      - uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a # v1.3.4
         with:
           commit-message: "style: autoformat with prek"
