@@ -936,6 +936,18 @@ class Worker:
             if is_git_available():
                 self._sync_git_index_executable_bit(dst_relpath, src_mode)
 
+    @cached_property
+    def _git_ignores_file_mode(self) -> bool:
+        """Check whether `core.fileMode` is `false` for the destination."""
+        git = get_git(context_dir=self.subproject.local_abspath)
+        try:
+            # `--type=bool` normalizes truthy/falsy spellings to `true`/`false`.
+            # Exits 1 if the key is unset, where the unix default is `true`.
+            setting = git("config", "--type=bool", "--get", "core.fileMode")
+        except ProcessExecutionError:
+            return False
+        return setting.strip() == "false"
+
     def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
         """Propagate executable-bit changes to the destination's git index.
 
@@ -972,22 +984,11 @@ class Worker:
             SHA only, leaving the rest of the entry (and therefore the
             conflict-reconstruction flow) untouched.
         """
-        subproject_root = self.subproject.local_abspath
-        git = get_git(context_dir=subproject_root)
-        try:
-            # ``--type=bool`` normalizes truthy/falsy spellings to
-            # ``true``/``false``.  Exits 1 if the key is unset.
-            file_mode_setting = git(
-                "config", "--type=bool", "--get", "core.fileMode"
-            ).strip()
-        except ProcessExecutionError:
-            # Not a git repo, or ``core.fileMode`` is unset — unix default
-            # is ``true``, so plain ``chmod`` is enough; nothing to do.
-            return
-        if file_mode_setting != "false":
+        if not self._git_ignores_file_mode:
             # git will pick up the plain on-disk ``chmod`` from
             # :meth:`_render_file`; no index manipulation needed.
             return
+        git = get_git(context_dir=self.subproject.local_abspath)
         try:
             # TODO: simplify with ``--format %(objectmode)`` once the
             # minimum git version is raised to 2.38+ (--format cannot be
