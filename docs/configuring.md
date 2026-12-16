@@ -1330,14 +1330,16 @@ on them, so they are always installed when Copier is installed.
 
     -   [`copier_templates_extensions.TemplateExtensionLoader`](https://github.com/copier-org/copier-templates-extensions):
         enhances the extension loading mechanism to allow templates writers to put their
-        extensions directly in their templates. It also allows to modify the rendering context
-        (the Jinja variables that you can use in your templates) before
-        rendering templates, see [using a context hook](faq.md#how-can-i-alter-the-context-before-rendering-the-project).
+        extensions directly in their templates. It also allows to modify the rendering
+        context (the Jinja variables that you can use in your templates) before
+        rendering templates, see
+        [using a context hook](faq.md#how-can-i-alter-the-context-before-rendering-the-project).
     -   [`jinja_markdown.MarkdownExtension`](https://github.com/jpsca/jinja-markdown):
         provides a `markdown` tag that will render Markdown to HTML using
         [PyMdown extensions](https://facelessuser.github.io/pymdown-extensions/).
     -   [`jinja2_slug.SlugExtension`](https://pypi.org/project/jinja2-slug/#files): provides
-        a `slug` filter using [unicode-slugify](https://github.com/mozilla/unicode-slugify).
+        a `slug` filter using
+        [unicode-slugify](https://github.com/mozilla/unicode-slugify).
     -   [`jinja2_time.TimeExtension`](https://github.com/hackebrot/jinja2-time): adds a
         `now` tag that provides convenient access to the
         [arrow.now()](http://crsmithdev.com/arrow/#arrow.factory.ArrowFactory.now) API.
@@ -1721,10 +1723,10 @@ This allows you to keep separate the template metadata and the template code.
         1.  The configured template subdirectory.
         1.  Ignore instructions for projects generated with the template.
 
-    However, it is true that the value of this option can itself be templated. This would
-    let you have different templates that all use the same questionnaire, and the used
-    template would be saved as an answer. It would let the user update safely and change
-    that option in the future.
+    However, it is true that the value of this option can itself be templated. This
+    would let you have different templates that all use the same questionnaire, and the
+    used template would be saved as an answer. It would let the user update safely and
+    change that option in the future.
 
     !!! example
 
