@@ -1609,7 +1609,17 @@ class Worker:
                         if (Path(new_copy) / filepath).exists():
                             continue
                         apply_cmd = apply_cmd[f"--exclude={escape_git_path(filepath)}"]
-                (apply_cmd << diff)(retcode=None)
+                if diff:
+                    retcode, _, stderr = (apply_cmd << diff).run(retcode=None)
+                    # 1 is expected: some hunks were rejected or some files
+                    # already exist. Above that, Git applied nothing at all.
+                    if retcode > 1:
+                        raise UserMessageError(
+                            "Git could not reapply your changes on top of the new "
+                            "template version. They are still in your Git history; "
+                            "run `git restore .` to get them back.\n"
+                            f"{indent(stderr.strip(), '    ')}"
+                        )
                 if self.conflict == "inline":
                     conflicted = []
                     old_path = Path(old_copy)
