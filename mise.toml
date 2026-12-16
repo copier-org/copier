@@ -8,7 +8,7 @@ difftastic = "0.72.0"
 editorconfig-checker = "4.0.2"
 prek = "0.6.1"
 rumdl = "0.3.2"
-tombi = "1.11.3"
+tombi = "1.12.0"
 typos = "1.52.2"
 uv = "0.13.16"
 
