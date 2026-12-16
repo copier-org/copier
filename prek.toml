@@ -70,6 +70,14 @@ hooks = [
     require_serial = true,
   },
   {
+    id = "zizmor",
+    name = "zizmor",
+    entry = "zizmor --no-progress",
+    language = "system",
+    types = ["yaml"],
+    files = { glob = [".github/workflows/**", ".github/actions/**"] },
+  },
+  {
     id = "rumdl",
     name = "rumdl",
     entry = "rumdl check --fix",

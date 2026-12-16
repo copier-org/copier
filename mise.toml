@@ -7,10 +7,11 @@ biome = "2.6.9"
 difftastic = "0.72.0"
 editorconfig-checker = "4.0.2"
 prek = "0.6.1"
-rumdl = "v0.4.2"
-tombi = "1.11.3"
-typos = "1.52.2"
+rumdl = "0.4.2"
+tombi = "1.12.0"
+typos = "1.53.0"
 uv = "0.13.16"
+zizmor = "1.33.1"
 
 [deps.uv]
 auto = true
