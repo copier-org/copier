@@ -11,6 +11,7 @@ rumdl = "0.3.2"
 tombi = "1.11.3"
 typos = "1.52.2"
 uv = "0.13.16"
+zizmor = "1.33.1"
 
 [deps.uv]
 auto = true
