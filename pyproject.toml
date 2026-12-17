@@ -44,7 +44,7 @@ copier = "copier.__main__:CopierApp.run"
 [dependency-groups]
 dev = [
   "inline-snapshot==0.38.0",
-  "mypy==2.4.1",
+  "mypy==2.5.0",
   "pexpect==4.9.0",
   "poethepoet==0.49.0",
   "pytest==9.2.0",
