@@ -358,7 +358,7 @@ dev = [
     { name = "ruff", specifier = "==0.17.7" },
     { name = "types-backports", specifier = "==0.1.3" },
     { name = "types-colorama", specifier = "==0.4.15.20261216" },
-    { name = "types-pygments", specifier = "==2.21.0.20261122" },
+    { name = "types-pygments", specifier = "==2.21.0.20261216" },
     { name = "types-pyyaml", specifier = "==6.0.12.20261217" },
 ]
 docs = [
@@ -1672,11 +1672,11 @@ wheels = [
 
 [[package]]
 name = "types-pygments"
-version = "2.21.0.20261122"
+version = "2.21.0.20261216"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7e/fb/9133f6bef7a3123462e5604207f6b7f8c3b7dd2c032ef00e983536468b35/types_pygments-2.21.0.20261122.tar.gz", hash = "sha256:05cf2c546f607c89a6ea93b939939a40fe8af277da9084b2d0774e4926002f84", size = 21803, upload-time = "2026-11-22T08:59:56.306Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/fa/356bc603ed3a8cd08a57fcd82c41460696b3b7c630db98280069e56e4fd6/types_pygments-2.21.0.20261216.tar.gz", hash = "sha256:9c1a09f2f9258cc68d769e8b1f48eb234ec45ff7783d828a5efa68ff492ab4b1", size = 21840, upload-time = "2026-12-16T12:58:02.128Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f4/6f/a160652e16cdff022009e878dcb8c260be3a29b03b16d53bb7050f39c645/types_pygments-2.21.0.20261122-py3-none-any.whl", hash = "sha256:2f1a2ee6db3c464d344bd5bb591a2faf7e433f1aa8adc7cd3ae8e529f3f2a5f2", size = 29254, upload-time = "2026-11-22T08:59:55.508Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/42/3fc6b407db1e0aa9f01693fce0ce57fda1ad455fb3e9412753c4dccbd2f6/types_pygments-2.21.0.20261216-py3-none-any.whl", hash = "sha256:21d40ed87d8c7931a3e81ffaedb2bffc60d42cb794955e35ad658dbde0050b66", size = 29247, upload-time = "2026-12-16T12:58:01.188Z" },
 ]
 
 [[package]]
