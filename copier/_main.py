@@ -367,7 +367,7 @@ class Worker:
         # As a consequence it is explicitly set to "undefined".
         return LazyDict(
             {
-                name: lambda path=path: _load_external_data(path)  # type: ignore[misc]
+                name: lambda path=path: _load_external_data(path)
                 for name, path in self.template.external_data.items()
             }
         )
