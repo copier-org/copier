@@ -5,7 +5,7 @@ lockfile = true
 [tools]
 biome = "2.6.9"
 difftastic = "0.72.0"
-editorconfig-checker = "4.0.2"
+editorconfig-checker = "4.1.0"
 prek = "0.6.1"
 rumdl = "0.4.2"
 tombi = "1.12.0"
