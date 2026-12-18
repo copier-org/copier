@@ -1,7 +1,11 @@
+import base64
+import http.server
 import os
 import shutil
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -509,3 +513,91 @@ def test_get_git_version(git_version_output: str, expected_version: Version) -> 
         "copier._vcs.get_git", return_value=mock.MagicMock(side_effect=_mock_git)
     ):
         assert get_git_version() == expected_version
+
+
+def test_get_latest_tag_ignores_enclosing_repo_extraheader(tmp_path: Path) -> None:
+    """`get_latest_tag` must not inherit enclosing `.git/config` HTTP auth headers.
+
+    Regression test for https://github.com/copier-org/copier/issues/2559:
+    when invoked from inside a repository checked out with `actions/checkout`
+    (which persists `http.<url>.extraheader` in `.git/config`), `git ls-remote`
+    previously sent the enclosing repo's `Authorization` header instead of the
+    credentials embedded in the remote template URL.
+    """
+    expected_auth = "Basic " + base64.b64encode(b"x-access-token:right-token").decode(
+        "ascii"
+    )
+    poisoned_header = "basic V1JPTkc="
+    seen_auth: list[str | None] = []
+
+    def _pkt_line(payload: bytes) -> bytes:
+        return f"{len(payload) + 4:04x}".encode("ascii") + payload
+
+    oid = b"1" * 40
+    refs_advertisement = (
+        _pkt_line(b"# service=git-upload-pack\n")
+        + b"0000"
+        + _pkt_line(oid + b" HEAD\x00\n")
+        + _pkt_line(oid + b" refs/tags/v1.2.3\n")
+        + b"0000"
+    )
+
+    class _GitSmartHTTPHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: ARG002
+            return
+
+        def do_GET(self) -> None:
+            auth = self.headers.get("Authorization")
+            seen_auth.append(auth)
+            if auth is None:
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="test"')
+                self.end_headers()
+                return
+            if auth != expected_auth:
+                self.send_response(403)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header(
+                "Content-Type", "application/x-git-upload-pack-advertisement"
+            )
+            self.send_header("Content-Length", str(len(refs_advertisement)))
+            self.end_headers()
+            self.wfile.write(refs_advertisement)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _GitSmartHTTPHandler)
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        with (
+            local.env(
+                http_proxy=None,
+                HTTP_PROXY=None,
+                https_proxy=None,
+                HTTPS_PROXY=None,
+                all_proxy=None,
+                ALL_PROXY=None,
+                NO_PROXY="127.0.0.1,localhost",
+                GIT_TERMINAL_PROMPT="0",
+            ),
+            local.cwd(workspace),
+        ):
+            git("init")
+            git(
+                "config",
+                f"http.http://127.0.0.1:{port}/.extraheader",
+                f"AUTHORIZATION: {poisoned_header}",
+            )
+            url = f"http://x-access-token:right-token@127.0.0.1:{port}/org/template.git"
+            assert get_latest_tag(url) == "v1.2.3"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert poisoned_header not in seen_auth
+    assert expected_auth in seen_auth
