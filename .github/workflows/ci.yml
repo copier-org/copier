@@ -14,7 +14,7 @@ on:
 env:
   PYTHONIOENCODING: "UTF-8"
   # renovate: datasource=github-releases depName=mise packageName=jdx/mise extractVersion=^v(?<version>.+)$
-  MISE_VERSION: "2026.12.10"
+  MISE_VERSION: "2026.12.12"
 
 permissions: {}
 
