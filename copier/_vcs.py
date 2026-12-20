@@ -182,22 +182,18 @@ def get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:
     # See:
     # - https://github.com/copier-org/copier/issues/2589
     # - https://stackoverflow.com/q/59981939
-    if isinstance(url, _PathStr) or not _is_remote(url):
+    if isinstance(url, _PathStr):
         url = Path(url).resolve().as_posix()
     git = get_git()
-    # Run `git ls-remote` outside any enclosing repository so that local
-    # `.git/config` settings (such as `http.<url>.extraheader` persisted by
-    # `actions/checkout`) do not interfere with remote authentication.
+    # Point `GIT_DIR` at the null device, which is not a repository, so that no
+    # enclosing repository is discovered and its `.git/config` settings (such as
+    # `http.<url>.extraheader` persisted by `actions/checkout`) do not interfere
+    # with remote authentication.
     #
     # See: https://github.com/copier-org/copier/issues/2559
-    with TemporaryDirectory(
-        prefix=f"{__name__}.get_latest_tag.", ignore_cleanup_errors=True
-    ) as tmp:
-        tmp_path = Path(tmp).resolve()
-        with local.cwd(tmp_path):
-            ls_remote = git.with_env(GIT_CEILING_DIRECTORIES=str(tmp_path.parent))(
-                "ls-remote", "--tags", "--refs", "--", url
-            )
+    ls_remote = git.with_env(GIT_DIR=os.devnull)(
+        "ls-remote", "--tags", "--refs", "--", url
+    )
     all_tags = (
         tag.split("\t", 1)[1].removeprefix("refs/tags/")
         for tag in ls_remote.splitlines()
