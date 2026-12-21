@@ -3,7 +3,7 @@ experimental = true
 lockfile = true
 
 [tools]
-biome = "2.6.9"
+biome = "2.6.11"
 difftastic = "0.72.0"
 editorconfig-checker = "4.1.0"
 prek = "0.6.1"
