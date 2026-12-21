@@ -3006,3 +3006,37 @@ def test_update_unreadable_git_repository(
 
     with pytest.raises(UserMessageError, match="copiertest"):
         run_update(dst, defaults=True, overwrite=True)
+
+
+def test_update_fails_when_git_cannot_apply_project_changes(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "v1\n",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        Path("README.md").write_text("changed by project\n")
+        git_init("v1")
+        # Makes `git apply` abort before it reads the patch, like a patch that
+        # is too large does, without needing a ~1 GiB fixture.
+        git("config", "apply.whitespace", "not-a-valid-option")
+
+    with local.cwd(src):
+        build_file_tree({"README.md": "v2\n"})
+        git_save(message="v2", tag="v2")
+
+    with pytest.raises(UserMessageError, match="not-a-valid-option"):
+        run_update(dst, defaults=True, overwrite=True)
