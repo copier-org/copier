@@ -220,9 +220,18 @@ def get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:
     if isinstance(url, _PathStr):
         url = Path(url).resolve().as_posix()
     git = get_git()
+    # Point `GIT_DIR` at the null device, which is not a repository, so that no
+    # enclosing repository is discovered and its `.git/config` settings (such as
+    # `http.<url>.extraheader` persisted by `actions/checkout`) do not interfere
+    # with remote authentication.
+    #
+    # See: https://github.com/copier-org/copier/issues/2559
+    ls_remote = git.with_env(GIT_DIR=os.devnull)(
+        "ls-remote", "--tags", "--refs", "--", url
+    )
     all_tags = (
         tag.split("\t", 1)[1].removeprefix("refs/tags/")
-        for tag in git("ls-remote", "--tags", "--refs", "--", url).splitlines()
+        for tag in ls_remote.splitlines()
     )
     all_tags = (tag for tag in all_tags if valid_version(tag))
     if not use_prereleases:
