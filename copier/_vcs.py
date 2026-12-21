@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import sys
 from contextlib import suppress
 from hashlib import sha256
@@ -51,6 +52,59 @@ def get_git(context_dir: OptStrOrPath = None) -> BaseCommand:
     if context_dir:
         command = command["-C", str(context_dir)]
     return command
+
+
+def _get_repoless_git() -> BaseCommand:
+    """Get a `git` command that doesn't open any repository."""
+    # An explicit, invalid `GIT_DIR` keeps Git from discovering a repository.
+    return get_git().with_env(GIT_DIR=os.devnull)
+
+
+def _get_hardened_git_config(hooks_path: str = os.devnull) -> dict[str, str]:
+    """Get Git config that disables hooks, fsmonitor, and init templates.
+
+    Args:
+        hooks_path: The directory to look up hooks in.
+
+    Returns:
+        The config keys and values.
+    """
+    # Hooks, templates, and fsmonitor are meant for the user's own repositories,
+    # not for operations on untrusted template repositories.
+    config = {
+        "core.hooksPath": hooks_path,
+        "core.fsmonitor": "false",
+        "init.templateDir": "",
+    }
+    if os.name == "nt":
+        # Git for Windows enforces a 260-character path limit unless opted out.
+        config["core.longpaths"] = "true"
+    # `core.hooksPath` doesn't cover hooks configured via `hook.<name>.command`
+    # (Git 2.54+), so each of them is disabled by name.
+    output = _get_repoless_git()(
+        "config", "--null", "--get-regexp", r"^hook\..+\.command$", retcode=(0, 1)
+    )
+    for entry in filter(None, output.split("\0")):
+        key = entry.split("\n", 1)[0].removesuffix(".command")
+        config[f"{key}.enabled"] = "false"
+    return config
+
+
+def _get_hardened_git(context_dir: OptStrOrPath = None) -> BaseCommand:
+    """Get a `git` command with config that disables hooks and the file system monitor.
+
+    The config applies to the commands that the command runs as well.
+
+    Args:
+        context_dir: The directory to run the command in.
+
+    Returns:
+        The hardened `git` command.
+    """
+    git = get_git(context_dir)
+    for key, value in _get_hardened_git_config().items():
+        git = git["-c", f"{key}={value}"]
+    return git
 
 
 def get_git_version() -> Version:
@@ -102,14 +156,68 @@ REPLACEMENTS = [
 ]
 
 
+def _is_git_work_tree_root(path: Path) -> bool:
+    """Indicate if a path is the root of a Git work tree, i.e. a non-bare repo.
+
+    A work tree is the checked-out files of a repo. Its root has a `.git` directory
+    that holds the repo, or a `.git` file (a "gitfile") that points to it, as in
+    linked worktrees and submodules. Only the presence of `.git` is checked.
+
+    See "working tree" and "gitfile" in https://git-scm.com/docs/gitglossary.
+
+    Args:
+        path: The path to check.
+
+    Returns:
+        Whether `path` contains `.git`.
+    """
+    return (path / ".git").exists()
+
+
+def _is_bare_git_repo(path: Path) -> bool:
+    """Indicate if a path has the layout of a bare Git repo.
+
+    A bare repo has no work tree, so the contents of what would be `.git` are
+    directly in its directory. Git requires `HEAD` (file), `objects` (directory),
+    and `refs` (directory) to recognize it. Only this layout is checked, not the
+    validity of the repo.
+
+    See "bare repository" in https://git-scm.com/docs/gitglossary and
+    https://git-scm.com/docs/gitrepository-layout.
+
+    Args:
+        path: The path to check.
+
+    Returns:
+        Whether `path` has the layout of a bare repo.
+    """
+    return (
+        (path / "HEAD").is_file()
+        and (path / "objects").is_dir()
+        and (path / "refs").is_dir()
+    )
+
+
 def is_git_repo_root(path: StrOrPath) -> bool:
-    """Indicate if a given path is a git repo root directory."""
+    """Indicate if a given path is a git repo root directory, maybe a bare one."""
+    path = Path(path)
     try:
-        return (
-            Path(get_git(path)("rev-parse", "--show-toplevel").strip()).resolve()
-            == Path(path).resolve()
+        path = path.resolve()
+    except (OSError, RuntimeError):
+        return False
+    try:
+        # Check that `path` itself has the layout of a repository root: a `.git`
+        # entry or the layout of a bare repository.
+        if not (_is_git_work_tree_root(path) or _is_bare_git_repo(path)):
+            return False
+        # Reject corrupt repositories, which the layout check can't tell. Unlike
+        # other commands, `ls-remote` reads the repository via `git upload-pack`,
+        # which is safe for untrusted repositories. It also resolves paths leniently
+        # (e.g. a sibling `<path>.git` for `<path>`), hence the layout check above.
+        return bool(
+            _get_repoless_git()["ls-remote", "--", path.as_posix(), "HEAD"] & TF
         )
-    except (OSError, ProcessExecutionError):
+    except OSError:
         return False
 
 
@@ -153,12 +261,14 @@ def is_git_bundle(path: Path) -> bool:
     """Indicate if a path is a valid git bundle."""
     with suppress(OSError):
         path = path.resolve()
-    with (
-        TemporaryDirectory(prefix=f"{__name__}.is_git_bundle.") as dirname,
-        local.cwd(dirname),
-    ):
-        get_git()("init")
-        return bool(get_git()["bundle", "verify", "--", path] & TF)
+    # Git < 2.28 can't verify a bundle without a repository, not even with an
+    # invalid `GIT_DIR`, so an empty bare one is used instead of the discovered one.
+    git = _get_hardened_git()
+    with TemporaryDirectory(prefix=f"{__name__}.is_git_bundle.") as dirname:
+        repo = Path(dirname)
+        git("init", "--bare", "--", repo)
+        git = git.with_env(GIT_DIR=str(repo))
+        return bool(git["bundle", "verify", "--", path] & TF)
 
 
 def get_repo(url: str) -> str | None:
@@ -219,16 +329,12 @@ def get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:
     # - https://stackoverflow.com/q/59981939
     if isinstance(url, _PathStr):
         url = Path(url).resolve().as_posix()
-    git = get_git()
-    # Point `GIT_DIR` at the null device, which is not a repository, so that no
-    # enclosing repository is discovered and its `.git/config` settings (such as
-    # `http.<url>.extraheader` persisted by `actions/checkout`) do not interfere
-    # with remote authentication.
+    # Run without a repository so an enclosing repository's `.git/config` settings
+    # (such as `http.<url>.extraheader` persisted by `actions/checkout`) cannot
+    # interfere with remote authentication.
     #
     # See: https://github.com/copier-org/copier/issues/2559
-    ls_remote = git.with_env(GIT_DIR=os.devnull)(
-        "ls-remote", "--tags", "--refs", "--", url
-    )
+    ls_remote = _get_repoless_git()("ls-remote", "--tags", "--refs", "--", url)
     all_tags = (
         tag.split("\t", 1)[1].removeprefix("refs/tags/")
         for tag in ls_remote.splitlines()
@@ -332,7 +438,7 @@ def _get_or_create_mirror(url: str) -> Path:
     worktree registrations are pruned, so no full re-download is needed. A
     corrupt or partial cache entry is discarded and re-created.
     """
-    git = get_git()
+    git = _get_hardened_git()
     mirror = _get_mirror_path(url)
     if _is_valid_mirror(mirror):
         git_with_mirror = git.with_env(GIT_DIR=str(mirror))
@@ -358,7 +464,7 @@ def _get_or_create_mirror(url: str) -> Path:
             prefix=CLONE_PREFIX, dir=mirror.parent, ignore_cleanup_errors=True
         ) as staging:
             staging_repo = Path(staging) / "repo.git"
-            git("clone", "--mirror", "--", url, str(staging_repo))
+            git("clone", "--mirror", "--no-local", "--", url, str(staging_repo))
             try:
                 staging_repo.rename(mirror)
             except OSError:
@@ -373,7 +479,7 @@ def _clone_via_cache(ref: str, location: str, mirror: Path) -> str:
     `git worktree add` refuses a path that already exists, so remove the
     pre-allocated (empty) placeholder directory and let git recreate it.
     """
-    git = get_git()
+    git = _get_hardened_git()
     placeholder = Path(location)
     if placeholder.exists():
         placeholder.rmdir()
@@ -421,6 +527,68 @@ def _resolve_ref(ref: str) -> str:
     raise ValueError(f"Unknown revision: {ref!r}")
 
 
+def _clone_local(url: str, ref: str, location: str) -> None:
+    """Clone a local repository, including the dirty changes of a local `HEAD`.
+
+    Args:
+        url: Path of the repository.
+        ref: Reference to check out.
+        location: Pre-allocated empty directory to clone into.
+    """
+    git = _get_hardened_git()
+    url_abspath = Path(url).absolute()
+    # `--no-local` makes Git read the repository via `git upload-pack`, which uses
+    # only a safe subset of its config and hooks, instead of copying its files. See
+    # the "SECURITY" section of `git help git`.
+    #
+    # `--no-checkout` skips checking out `HEAD`, since the final `checkout` below writes
+    # the files once, after dirty changes have been committed. It leaves the clone's
+    # index empty.
+    git("clone", "--no-checkout", "--no-local", "--", url_abspath.as_posix(), location)
+    if is_git_shallow_repo(location):
+        warn(
+            f"The repository '{url}' is a shallow clone, this might lead to unexpected "
+            "failure or unusually high resource consumption.",
+            ShallowCloneWarning,
+        )
+    with local.cwd(location):
+        # Include dirty changes of the source's work tree, which only exists for a
+        # non-bare repository.
+        if ref == "HEAD" and _is_git_work_tree_root(url_abspath):
+            # The clone's repository (`GIT_DIR`) is used with the source's work
+            # tree (`GIT_WORK_TREE`) as a read-only file source. Only the clone's
+            # config is read, never the source's. The commit is created in the
+            # clone, and the final `checkout` writes the clone's work tree.
+            git_wt = git.with_env(GIT_DIR=".git", GIT_WORK_TREE=str(url_abspath))
+            # Seed the empty index with `HEAD`, so that tracked files keep their
+            # committed modes where the file system can't tell them (see
+            # `core.fileMode`). Fails if `HEAD` is unborn, which leaves it empty.
+            git_wt("read-tree", "HEAD", retcode=None)
+            # Stage additions, modifications, and deletions of the source's work
+            # tree, honoring its ignore rules.
+            git_wt("add", "-A")
+            # Commit only if the staged files differ from `HEAD`. This advances
+            # the clone's `HEAD`, which `ref == "HEAD"` is then resolved to below.
+            if not git_wt["diff", "--cached", "--quiet"] & TF:
+                git_wt(
+                    "commit",
+                    "--no-gpg-sign",
+                    "-m",
+                    "Copier automated commit for draft changes",
+                )
+                warn(
+                    "Dirty template changes included automatically.", DirtyLocalWarning
+                )
+        # `ref` may come from an untrusted source (e.g. a subproject's answers
+        # file). Resolving it to a commit ID using `_resolve_ref` stops it from
+        # being parsed as an option (unlike `--`, which would make `checkout`
+        # treat it as a pathspec instead of a revision). `--end-of-options`
+        # would work too, but it is only available for `git checkout` as in Git
+        # v2.43.1+.
+        git("checkout", "-f", _resolve_ref(ref))
+        git("submodule", "update", "--checkout", "--init", "--recursive", "--force")
+
+
 def clone(url: str, ref: str = "HEAD", location: str | None = None) -> str:
     """Clone repo into some temporary destination.
 
@@ -428,8 +596,9 @@ def clone(url: str, ref: str = "HEAD", location: str | None = None) -> str:
     a temporary worktree, so repeated use of the same template avoids a full
     re-download.
 
-    Includes dirty changes for local templates by copying into a temp
-    directory and applying a wip commit there.
+    Includes dirty changes for local templates by committing a snapshot of the
+    template's work tree in the clone. The template repository is only read as a
+    remote, and its work tree as data.
 
     Args:
         url:
@@ -441,68 +610,25 @@ def clone(url: str, ref: str = "HEAD", location: str | None = None) -> str:
             Pre-allocated empty directory to clone into. When `None`, a new
             temporary directory is created.
     """
-    git = get_git()
-    git_version = get_git_version()
     if location is None:
         location = mkdtemp(prefix=CLONE_PREFIX)
-    # Remote templates: use a cached mirror + temporary worktree.
     if _is_remote(url):
-        mirror = _get_or_create_mirror(url)
-        return _clone_via_cache(ref, location, mirror)
-    # Local templates: keep the original clone behavior.
-    _clone = git["clone", "--no-checkout"]
-    # Faster clones if possible
-    if git_version >= Version("2.27"):
-        if url_match := re.match("(file://)?(.*)", url):
-            file_url = url_match.groups()[-1]
-        else:
-            file_url = url
-        if is_git_shallow_repo(file_url):
-            warn(
-                f"The repository '{url}' is a shallow clone, this might lead to unexpected "
-                "failure or unusually high resource consumption.",
-                ShallowCloneWarning,
-            )
-        else:
-            _clone = _clone["--filter=blob:none"]
-    _clone("--", url, location)
-    # Include dirty changes if checking out a local HEAD
-    url_abspath = Path(url).absolute()
-    if ref == "HEAD" and url_abspath.is_dir():
-        is_dirty = False
-        with local.cwd(url):
-            is_dirty = bool(git("status", "--porcelain").strip())
-        if is_dirty:
-            with local.cwd(location):
-                git.with_env(GIT_WORK_TREE=str(url_abspath))(
-                    "--git-dir=.git", "add", "-A"
-                )
-                git.with_env(GIT_WORK_TREE=str(url_abspath))(
-                    "--git-dir=.git",
-                    "commit",
-                    "-m",
-                    "Copier automated commit for draft changes",
-                    "--no-verify",
-                    "--no-gpg-sign",
-                )
-                warn(
-                    "Dirty template changes included automatically.",
-                    DirtyLocalWarning,
-                )
-
-    with local.cwd(location):
-        ## The `git checkout -f <ref>` command doesn't works when repo is local, dirty
-        ## and core.fsmonitor is enabled
-        ## ref: https://github.com/copier-org/copier/issues/1887
-        # `ref` may come from an untrusted source (e.g. a subproject's answers
-        # file). Resolving it to a commit ID using `_resolve_ref` stops it from
-        # being parsed as an option (unlike `--`, which would make `checkout`
-        # treat it as a pathspec instead of a revision). `--end-of-options`
-        # would work too, but it is only available for `git checkout` as in Git
-        # v2.43.1+.
-        git("-c", "core.fsmonitor=false", "checkout", "-f", _resolve_ref(ref))
-        git("submodule", "update", "--checkout", "--init", "--recursive", "--force")
-
+        _clone_via_cache(ref, location, _get_or_create_mirror(url))
+    else:
+        _clone_local(url, ref, location)
+    # Saved so that Git commands run in the clone later use it as well. Submodules
+    # are separate repositories with their own config, which `-c` doesn't reach in
+    # later commands (e.g. `git status` refreshes their index).
+    git = get_git(location)
+    for key, value in _get_hardened_git_config().items():
+        git("config", key, value)
+        git(
+            "submodule",
+            "foreach",
+            "--quiet",
+            "--recursive",
+            f"git config {shlex.quote(key)} {shlex.quote(value)}",
+        )
     return location
 
 

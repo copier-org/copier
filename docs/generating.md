@@ -58,6 +58,12 @@ If you use a local clone of a template repository that has had any uncommitted
 modifications made, Copier will use this modified working copy of the template to aid
 development of new template features.
 
+!!! info
+
+    Copier doesn't use the template repository's local Git configuration or hooks, as
+    they could make Git run arbitrary commands. Git settings that affect dirty changes,
+    such as `core.fileMode` and `core.symlinks`, come from a temporary clone instead.
+
 If you would like to override the version of template being installed, the
 [`--vcs-ref`](configuring.md#vcs_ref) argument can be used to specify a branch, tag or
 other reference to use.
