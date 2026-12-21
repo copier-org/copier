@@ -1185,6 +1185,13 @@ Each pattern can be templated using Jinja.
 
 !!! info
 
+    Git metadata could make Git run arbitrary commands, so a template must never render
+    it. The Git metadata of a Git-tracked template is always skipped, and rendering any
+    other path containing a `.git` component (or a variant that some filesystems treat
+    as such, e.g. `.GIT`) that isn't excluded causes an error.
+
+!!! info
+
     When you add this parameter from CLI or API, it will **not replace** the values
     defined in `copier.yml` (or the defaults, if missing).
 

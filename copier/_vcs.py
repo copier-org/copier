@@ -107,6 +107,25 @@ def _get_hardened_git(context_dir: OptStrOrPath = None) -> BaseCommand:
     return git
 
 
+def git_init_hardened_repo(path: Path, object_format: str = "sha1") -> None:
+    """Initialize a Git repository with hooks and the file system monitor disabled.
+
+    Hooks configured in the user's Git configuration (`core.hooksPath`,
+    `init.templateDir`, and `hook.<name>.command`) are disabled by default and can be
+    changed via local repository configuration.
+
+    Args:
+        path: The directory to initialize the repo in.
+        object_format: The object format (hash algorithm) of the repo.
+    """
+    # Run `git init` hardened because Git may run configured hooks while initializing
+    # references, before local config exists.
+    git = _get_hardened_git(path)
+    git("init", "--template=", f"--object-format={object_format}")
+    for key, value in _get_hardened_git_config(str(path / ".git" / "hooks")).items():
+        git("config", key, value)
+
+
 def get_git_version() -> Version:
     """Get the installed git version."""
     git = get_git()

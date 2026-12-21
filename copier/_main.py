@@ -60,6 +60,7 @@ from ._tools import (
     Style,
     cast_to_bool,
     escape_git_path,
+    is_dot_git,
     printf,
     scantree,
     set_git_alternates,
@@ -81,6 +82,7 @@ from ._vcs import (
     get_git,
     get_git_object_format,
     get_git_repo_error,
+    git_init_hardened_repo,
     is_git_available,
 )
 from .errors import (
@@ -802,12 +804,18 @@ class Worker:
         """Get a callable to match paths against all skip-if-exists patterns."""
         return self._path_matcher(map(self._render_string, self.all_skip_if_exists))
 
-    def _render_template(self) -> None:
+    def _render_template(self) -> None:  # noqa: C901
         """Render the template in the subproject root."""
         follow_symlinks = not self.template.preserve_symlinks
         dst_root = self.dst_path.resolve()
         for src in scantree(str(self.template_copy_root), follow_symlinks):
             src_abspath = Path(src.path)
+            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)
+            # The Git metadata of the template clone and its submodules isn't part of
+            # the template. Git can't track a `.git` path, so any other path with
+            # a `.git` component is rendered from a name, see below.
+            if self.template.vcs == "git" and ".git" in src_relpath.parts:
+                continue
             # If the source is a symlink, we are not preserving symlinks, and the
             # symlink target is outside the template root, this means that we are
             # copying a file/directory from outside the template, which is
@@ -822,7 +830,6 @@ class Worker:
                 raise ForbiddenPathError(
                     path=src_abspath.relative_to(self.template_copy_root)
                 )
-            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)
             dst_relpaths_ctxs = self._render_path(
                 Path(src_abspath).relative_to(self.template_copy_root)
             )
@@ -841,6 +848,14 @@ class Worker:
                     raise ForbiddenPathError(path=dst_relpath)
                 if self.match_exclude(dst_relpath):
                     continue
+                # Git metadata (e.g. config or hooks) could make Git run arbitrary
+                # commands, so it must never come from a template.
+                dst_real_relpath = dst_realpath.relative_to(dst_root)
+                if any(
+                    is_dot_git(part)
+                    for part in chain(dst_relpath.parts, dst_real_relpath.parts)
+                ):
+                    raise ForbiddenPathError(path=dst_relpath)
                 if src.is_symlink() and self.template.preserve_symlinks:
                     self._render_symlink(src_relpath, dst_relpath)
                 elif src.is_dir(follow_symlinks=follow_symlinks):
@@ -1423,6 +1438,10 @@ class Worker:
                 prefix=f"{__name__}.new_copy.",
             ) as new_copy,
         ):
+            # The temporary repositories exist before rendering, so that tasks (which
+            # require trust) can configure them, e.g., install hooks.
+            git_init_hardened_repo(Path(old_copy), object_format)
+            git_init_hardened_repo(Path(new_copy), object_format)
             # Copy old template into a temporary destination
             with replace(
                 self,
@@ -1449,7 +1468,7 @@ class Worker:
             with local.cwd(subproject_top):
                 subproject_head = git("write-tree").strip()
             with local.cwd(old_copy):
-                self._git_initialize_repo(object_format)
+                self._git_commit_all()
                 # Configure borrowing Git objects from the real destination.
                 set_git_alternates(subproject_top)
                 # Save a list of files that were intentionally removed in the generated
@@ -1519,7 +1538,7 @@ class Worker:
             for filename in files_removed:
                 Path(new_copy, filename).unlink(missing_ok=True)
             with local.cwd(new_copy):
-                self._git_initialize_repo(object_format)
+                self._git_commit_all()
                 new_copy_head = git("rev-parse", "HEAD").strip()
             # Extract diff between temporary destination and real destination
             # with some special handling of newly added files in both the project
@@ -1731,15 +1750,9 @@ class Worker:
                 self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
             )
 
-    def _git_initialize_repo(self, object_format: str = "sha1") -> None:
-        """Initialize a git repository in the current directory.
-
-        Args:
-            object_format: The object format (hash algorithm) of the repository.
-        """
-        git = get_git()
-        git("init", f"--object-format={object_format}", retcode=None)
-        git("add", ".")
+    def _git_commit_all(self) -> None:
+        """Commit all files in the current directory in a git repository."""
+        get_git()("add", ".")
         self._git_commit()
 
     def _git_commit(self, message: str = "dumb commit") -> None:

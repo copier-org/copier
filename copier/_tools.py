@@ -257,6 +257,38 @@ def scantree(path: str, follow_symlinks: bool) -> Iterator[os.DirEntry[str]]:
                 yield from scantree(entry.path, follow_symlinks)
 
 
+# HFS+ (the file system of older macOS versions, still supported by current ones)
+# ignores some invisible Unicode code points when comparing file names, such as
+# zero-width (non-)joiners and text direction marks. For example, `.g\u200cit` (with
+# a zero-width non-joiner) refers to the same entry as `.git`. This list matches
+# `next_hfs_char()` in Git's `utf8.c`.
+_HFS_IGNORABLE = re.compile("[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]")
+
+
+def is_dot_git(name: str) -> bool:
+    """Indicate if a path component may refer to a `.git` entry.
+
+    Some file systems treat names other than `.git` as `.git`, so writing to such a
+    path would write into Git metadata. Git itself has rejected these paths since
+    CVE-2014-9390, and this mirrors its `is_ntfs_dotgit()` and `is_hfs_dotgit()`:
+
+    -   NTFS (Windows) and HFS+ (macOS) compare names case-insensitively by default,
+        so `.GIT` is `.git`.
+    -   NTFS ignores trailing dots and spaces (`.git.`), treats `name:stream` as a
+        stream of `name` (`.git::$INDEX_ALLOCATION`), and may expose `.git` by its
+        short 8.3 name `GIT~1`.
+    -   HFS+ ignores some invisible code points (see `_HFS_IGNORABLE`).
+
+    Args:
+        name: The path component.
+
+    Returns:
+        Whether the path component may refer to a `.git` entry.
+    """
+    name = _HFS_IGNORABLE.sub("", name).split(":", 1)[0].rstrip(". ").lower()
+    return name in {".git", "git~1"}
+
+
 _T = TypeVar("_T")
 _E = TypeVar("_E", bound=Enum)
 

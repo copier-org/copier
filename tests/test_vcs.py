@@ -3,7 +3,7 @@ import http.server
 import os
 import shutil
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -27,9 +27,9 @@ from copier._vcs import (
     get_repo,
     is_git_repo_root,
 )
-from copier.errors import DirtyLocalWarning, ShallowCloneWarning
+from copier.errors import DirtyLocalWarning, ForbiddenPathError, ShallowCloneWarning
 
-from .helpers import build_file_tree, git, git_save
+from .helpers import COPIER_ANSWERS_FILE, build_file_tree, git, git_save
 
 
 def test_get_repo() -> None:
@@ -774,4 +774,203 @@ def test_template_clone_runs_no_hooks(
 
     assert (dst / "README.md").read_text() == ("hello" if remote else "dirty")
     assert (dst / "sub" / "file.txt").read_text() == "sub"
+    assert not sentinel.exists()
+
+
+@pytest.mark.skipif(
+    get_git_version() < Version("2.32"),
+    reason="`GIT_CONFIG_GLOBAL` requires Git 2.32+",
+)
+@pytest.mark.parametrize(
+    "hook_source",
+    [
+        "hooks_path",
+        "template_dir",
+        pytest.param(
+            "config",
+            marks=pytest.mark.skipif(
+                get_git_version() < Version("2.54"),
+                reason="Hooks defined in Git config require Git 2.54+",
+            ),
+        ),
+    ],
+)
+def test_update_runs_no_global_hooks_in_temporary_repos(
+    tmp_path_factory: pytest.TempPathFactory, gitconfig: GitConfig, hook_source: str
+) -> None:
+    """Updating runs no globally configured Git hooks on rendered template contents."""
+    root, src, dst, template_dir = map(
+        tmp_path_factory.mktemp, ("root", "src", "dst", "git-template")
+    )
+    hooks = template_dir / "hooks"
+    sentinel = root / "pwned"
+    events = (
+        "post-commit",
+        "post-index-change",
+        "pre-commit",
+        "reference-transaction",
+    )
+    log_cwd = f'#!/bin/sh\necho "$PWD" >> "{sentinel.as_posix()}"\n'
+    build_file_tree(
+        {
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "README.md": "v1",
+            **{hooks / event: log_cwd for event in events},
+        }
+    )
+    for event in events:
+        (hooks / event).chmod(0o755)
+    git_save(src, tag="v1")
+    run_copy(str(src), dst)
+    git_save(dst)
+    build_file_tree({src / "README.md": "v2"})
+    git_save(src, tag="v2")
+    if hook_source == "hooks_path":
+        gitconfig.set({"core.hooksPath": hooks.as_posix()})
+    elif hook_source == "template_dir":
+        gitconfig.set({"init.templateDir": template_dir.as_posix()})
+    else:
+        gitconfig.set(
+            {
+                f'hook "log-{event}"': {
+                    "command": log_cwd.splitlines()[1],
+                    "event": event,
+                }
+                for event in events
+            }
+        )
+
+    run_update(dst, overwrite=True)
+
+    assert (dst / "README.md").read_text() == "v2"
+    logged = sentinel.read_text() if sentinel.exists() else ""
+    assert "old_copy" not in logged
+    assert "new_copy" not in logged
+
+
+def test_copy_skips_submodule_git_files(
+    tmp_path_factory: pytest.TempPathFactory, gitconfig: GitConfig
+) -> None:
+    """Copying a template with submodules does not copy their `.git` files."""
+    # Since Git 2.38.1 the file protocol is blocked for submodules by default.
+    gitconfig.set({'protocol "file"': {"allow": "always"}})
+    root, dst = map(tmp_path_factory.mktemp, ("root", "dst"))
+    sub, src = root / "sub", root / "src"
+    build_file_tree(
+        {
+            sub / "file.txt": "sub",
+            src / "copier.yml": "_exclude: [copier.yml]",
+        }
+    )
+    git_save(sub)
+    git_save(src)
+    with local.cwd(src):
+        git("submodule", "add", sub.as_posix(), "sub")
+        git("commit", "-m", "add submodule")
+
+    run_copy(str(src), dst)
+
+    assert (dst / "sub" / "file.txt").read_text() == "sub"
+    assert not (dst / "sub" / ".git").exists()
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"copier.yml": "_exclude: []", "{{ '.git' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ '.git' }}.jinja": "gitdir: evil"},
+        {"copier.yml": "_exclude: []", "sub/{{ '.git' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ '.GIT' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ '.git.' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ '.git ' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ 'GIT~1' }}/config": ""},
+        {"copier.yml": "_exclude: []", "{{ '.g\u200cit' }}/config": ""},
+        {"copier.yml": "_subdirectory: tpl", "tpl/{{ '.git' }}/config": ""},
+        {
+            "copier.yml": "_exclude: []\n_answers_file: .git/hooks/post-checkout",
+            **COPIER_ANSWERS_FILE,
+        },
+    ],
+)
+def test_copy_rejects_rendered_git_path(
+    tmp_path_factory: pytest.TempPathFactory, spec: Mapping[str, str]
+) -> None:
+    """Copying rejects templates that render paths into a `.git` directory or file."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree({src / path: content for path, content in spec.items()})
+    with pytest.raises(ForbiddenPathError):
+        run_copy(str(src), dst)
+
+
+def test_copy_skips_template_clone_git_dir(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Copying does not copy the template clone's `.git` directory."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yml": "_exclude: [copier.yml]",
+            src / "README.md": "",
+        }
+    )
+    git_save(src)
+
+    run_copy(str(src), dst)
+
+    assert (dst / "README.md").exists()
+    assert not (dst / ".git").exists()
+
+
+def test_copy_rejects_rendered_path_into_git_dir_via_symlink(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Copying rejects rendered paths reaching `.git` via a destination symlink."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree({src / "link" / "config": ""})
+    git("-C", str(dst), "init")
+    (dst / "link").symlink_to(Path(".git"), target_is_directory=True)
+
+    with pytest.raises(ForbiddenPathError):
+        run_copy(str(src), dst, overwrite=True)
+
+
+def test_update_rejects_rendered_git_path(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Updating rejects a new template version that renders a `.git` path."""
+    root, src, dst = map(tmp_path_factory.mktemp, ("root", "src", "dst"))
+    sentinel = root / "pwned"
+    build_file_tree(
+        {
+            src / "copier.yml": "_exclude: [copier.yml]",
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "README.md": "v1",
+        }
+    )
+    git_save(src, tag="v1")
+    run_copy(str(src), dst)
+    git_save(dst)
+    build_file_tree(
+        {
+            src / "README.md": "v2",
+            src / "{{ '.git' }}" / "config": (
+                f"""\
+                [core]
+                    fsmonitor = "{_pwn_command(sentinel)}"
+                    hooksPath = hooks
+                """
+            ),
+            src / "hooks" / "pre-commit": f"#!/bin/sh\n{_pwn_command(sentinel)}",
+        }
+    )
+    (src / "hooks" / "pre-commit").chmod(0o755)
+    git_save(src, tag="v2")
+
+    with pytest.raises(ForbiddenPathError):
+        run_update(dst, overwrite=True)
+
     assert not sentinel.exists()
