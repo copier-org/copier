@@ -58,7 +58,7 @@ dev = [
   "types-pyyaml==6.0.12.20261220",
 ]
 docs = [
-  "markdown-exec==1.14.1",
+  "markdown-exec==1.15.0",
   "mkdocs-material==9.8.3",
   "mkdocs-redirects==1.2.3",
   "mkdocstrings[python]==1.0.8",

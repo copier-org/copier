@@ -362,7 +362,7 @@ dev = [
     { name = "types-pyyaml", specifier = "==6.0.12.20261220" },
 ]
 docs = [
-    { name = "markdown-exec", specifier = "==1.14.1" },
+    { name = "markdown-exec", specifier = "==1.15.0" },
     { name = "mkdocs-material", specifier = "==9.8.3" },
     { name = "mkdocs-redirects", specifier = "==1.2.3" },
     { name = "mkdocstrings", extras = ["python"], specifier = "==1.0.8" },
@@ -743,16 +743,16 @@ wheels = [
 
 [[package]]
 name = "markdown-exec"
-version = "1.14.1"
+version = "1.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "markupsafe" },
     { name = "pymdown-extensions", version = "12.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11.5'" },
     { name = "pymdown-extensions", version = "14.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11.5'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/8c/7e7414386b6c29efe86a74da5465bf947a965c75e3eb5ee55e2a67ceace7/markdown_exec-1.14.1.tar.gz", hash = "sha256:72fe4f689dd353edebb620d8bbd57089cb511e7a0595bea36920a9647f8aa55e", size = 90300, upload-time = "2026-12-08T14:54:12.714Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/92/1c/cbbb960cad477a74829e9ebac3a685c72d5691ae0f42934ca28c50f90a92/markdown_exec-1.15.0.tar.gz", hash = "sha256:b7d5443e55a7fd7012378c246e68f070180d2b4e30c16a232a732e7ef41d67e2", size = 103750, upload-time = "2026-12-21T20:02:54.922Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/68/af/3513528f7f731e3f731580d8b6668d67c76d4f4eefee532711bd044e5fd0/markdown_exec-1.14.1-py3-none-any.whl", hash = "sha256:e89dd66086bb2156d10185b43c59a8017c8913c3a7b30498735c69092a6892f4", size = 58233, upload-time = "2026-12-08T14:54:11.635Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/b2/0a87d723c2021f17097f1b2cfed9d0ff679ebc23551b7155bd813b697264/markdown_exec-1.15.0-py3-none-any.whl", hash = "sha256:83fa9796635f229bf9213d4c7a4ad09d3456ee6e53c6f36662038e970a31652c", size = 63354, upload-time = "2026-12-21T20:02:53.731Z" },
 ]
 
 [[package]]
