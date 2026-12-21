@@ -47,6 +47,11 @@
       "matchPackageNames": ["biomejs/biome"],
       "extractVersion": "^@biomejs/biome@(?<version>.+)$",
       "groupName": "biome"
+    },
+    {
+      "description": "Group mise updates",
+      "matchPackageNames": ["mise", "jdx/mise", "ghcr.io/jdx/mise"],
+      "groupName": "mise"
     }
   ]
 }
