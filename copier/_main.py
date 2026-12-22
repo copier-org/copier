@@ -2006,6 +2006,8 @@ def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -
     for name in to_rm:
         target = prefix / name
         if target.is_symlink():
+            # Remove the symlink itself without following it into its target.
+            target.unlink()
             continue
         if target.is_file():
             target.unlink()

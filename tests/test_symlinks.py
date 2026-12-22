@@ -715,3 +715,44 @@ def test_update_renamed_dir_does_not_delete_symlink_target(
     assert (dst / "bar" / "templates").is_symlink()
     assert (dst / "bar" / "templates").readlink() == Path("..") / "shared" / "templates"
     assert (dst / "bar" / "templates" / "file.txt").read_text() == "test"
+
+
+def test_update_removes_deleted_symlink(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yml": "_preserve_symlinks: true",
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "skills" / "foo" / "file.txt": "hello",
+            src / "links" / "foo": Path("..") / "skills" / "foo",
+        }
+    )
+
+    with local.cwd(src):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+        git("tag", "1.0.0")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True, vcs_ref="1.0.0")
+
+    assert (dst / "links" / "foo").is_symlink()
+
+    with local.cwd(src):
+        git("rm", "-rq", "skills/foo", "links/foo")
+        git("commit", "-m", "drop foo")
+        git("tag", "2.0.0")
+
+    with local.cwd(dst):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+
+    run_update(dst, defaults=True, overwrite=True)
+
+    assert not (dst / "skills" / "foo").exists()
+    assert not (dst / "links" / "foo").is_symlink()
