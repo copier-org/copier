@@ -142,8 +142,8 @@ class _Subcommand(cli.Application):
         ["-r", "--vcs-ref"],
         str,
         help=(
-            "Git reference to checkout in `template_src`. "
-            "If you do not specify it, it will try to checkout the latest git tag, "
+            "Git or Mercurial reference to checkout in `template_src`. "
+            "If you do not specify it, it will try to checkout the latest tag, "
             "as sorted using the PEP 440 algorithm. If you want to checkout always "
             "the latest version, use `--vcs-ref=HEAD`. "
             "Use the special value `:current:` to refer to the current reference "
@@ -256,7 +256,7 @@ class CopierCopySubApp(_Subcommand):
             template_src:
                 Indicate where to get the template from.
 
-                This can be a git URL or a local path.
+                This can be a Git or Mercurial URL, or a local path.
 
             destination_path:
                 Where to generate the new subproject. It must not exist or be empty.

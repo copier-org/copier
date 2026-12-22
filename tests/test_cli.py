@@ -422,12 +422,12 @@ Switches:
                                     might be null if not specified.
     -n, --pretend                   Run but do not make any changes
     -q, --quiet                     Suppress status output
-    -r, --vcs-ref VALUE:str         Git reference to checkout in `template_src`.
-                                    If you do not specify it, it will try to
-                                    checkout the latest git tag, as sorted using
-                                    the PEP 440 algorithm. If you want to
-                                    checkout always the latest version, use
-                                    `--vcs-ref=HEAD`. Use the special value
+    -r, --vcs-ref VALUE:str         Git or Mercurial reference to checkout in
+                                    `template_src`. If you do not specify it, it
+                                    will try to checkout the latest tag, as
+                                    sorted using the PEP 440 algorithm. If you
+                                    want to checkout always the latest version,
+                                    use `--vcs-ref=HEAD`. Use the special value
                                     `:current:` to refer to the current
                                     reference of the template if it already
                                     exists.
@@ -497,12 +497,12 @@ Switches:
                                     add inline conflict markers.; the default is
                                     inline
     -q, --quiet                     Suppress status output
-    -r, --vcs-ref VALUE:str         Git reference to checkout in `template_src`.
-                                    If you do not specify it, it will try to
-                                    checkout the latest git tag, as sorted using
-                                    the PEP 440 algorithm. If you want to
-                                    checkout always the latest version, use
-                                    `--vcs-ref=HEAD`. Use the special value
+    -r, --vcs-ref VALUE:str         Git or Mercurial reference to checkout in
+                                    `template_src`. If you do not specify it, it
+                                    will try to checkout the latest tag, as
+                                    sorted using the PEP 440 algorithm. If you
+                                    want to checkout always the latest version,
+                                    use `--vcs-ref=HEAD`. Use the special value
                                     `:current:` to refer to the current
                                     reference of the template if it already
                                     exists.

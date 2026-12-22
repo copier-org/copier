@@ -2790,7 +2790,7 @@ def test_update_with_exec_bit_change_and_merge_conflict(
 
     Regression guard: ``git update-index --chmod`` on a file with
     stages 1/2/3 collapses them into stage 0, destroying the conflict.
-    Copier only avoids this because ``_sync_git_index_executable_bit``
+    Copier only avoids this because ``_sync_index_executable_bit``
     runs in ``_render_file`` *before* the conflict registration in
     ``_apply_update``. This test locks in that ordering guarantee
     against future refactors.
@@ -2840,7 +2840,7 @@ def test_update_with_exec_bit_change_and_merge_conflict(
     # conflict markers were written to the working tree:
     assert "<<<<<<< before updating" in (dst / filename).read_text()
     # Snapshot the full human-readable ``git status`` — a natural user
-    # view of the post-update state. If ``_sync_git_index_executable_bit``
+    # view of the post-update state. If ``_sync_index_executable_bit``
     # ever regresses into stomping conflict stages, this snapshot will
     # diverge immediately. ``git diff`` is scoped to ``filename`` to
     # avoid unstable tmp-path strings that otherwise appear in the

@@ -510,7 +510,7 @@ def test_get_git_version(git_version_output: str, expected_version: Version) -> 
         return git_version_output
 
     with mock.patch(
-        "copier._vcs.get_git", return_value=mock.MagicMock(side_effect=_mock_git)
+        "copier._vcs.git.get_git", return_value=mock.MagicMock(side_effect=_mock_git)
     ):
         assert get_git_version() == expected_version
 

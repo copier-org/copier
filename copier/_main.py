@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import os
 import platform
 import re
@@ -9,7 +10,7 @@ import stat
 import subprocess
 import sys
 import warnings
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import field, replace
@@ -18,7 +19,7 @@ from fnmatch import fnmatchcase
 from functools import cached_property, partial, wraps
 from itertools import chain
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
-from shutil import rmtree
+from shutil import copy2, copytree, rmtree
 from tempfile import TemporaryDirectory
 from textwrap import indent
 from types import TracebackType
@@ -78,6 +79,7 @@ from ._types import (
 )
 from ._user_data import AnswersMap, Question, load_answersfile_data
 from ._vcs import (
+    backend_for,
     get_git,
     get_git_object_format,
     get_git_repo_error,
@@ -933,95 +935,25 @@ class Worker:
                         f"{stat.filemode(dst_mode)} to {stat.filemode(src_mode)}",
                         stacklevel=2,
                     )
-            if is_git_available():
-                self._sync_git_index_executable_bit(dst_relpath, src_mode)
+            self._sync_index_executable_bit(dst_relpath, src_mode)
 
-    @cached_property
-    def _git_ignores_file_mode(self) -> bool:
-        """Check whether `core.fileMode` is `false` for the destination."""
-        git = get_git(context_dir=self.subproject.local_abspath)
-        try:
-            # `--type=bool` normalizes truthy/falsy spellings to `true`/`false`.
-            # Exits 1 if the key is unset, where the unix default is `true`.
-            setting = git("config", "--type=bool", "--get", "core.fileMode")
-        except ProcessExecutionError:
-            return False
-        return setting.strip() == "false"
+    def _sync_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
+        """Propagate executable-bit changes to the destination's index.
 
-    def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
-        """Propagate executable-bit changes to the destination's git index.
-
-        Only needed when ``core.fileMode`` is ``false`` (the Windows default
-        and a common opt-out elsewhere): in that case git ignores on-disk
-        mode bits, so the ``chmod`` performed by :meth:`_render_file` is
-        invisible to git, and the executable bit would be silently lost on
-        the user's next commit. To keep the destination's index in sync
-        with the template, we explicitly rewrite the entry's mode via
-        ``git update-index --cacheinfo``.
-
-        When ``core.fileMode`` is ``true`` (or unset, the unix default),
-        this method is a no-op: git already picks up the on-disk ``chmod``
-        as an *unstaged* modification, which matches copier's normal
-        behavior of leaving rendered changes unstaged for user review.
-
-        Also a no-op when the destination is not in a git repository, when
-        the file is not yet tracked (the user's eventual ``git add`` will
-        record the on-disk mode where the platform allows it), or when git
-        is unavailable. All git failures are swallowed so that copying or
-        updating cannot be broken by an unrelated git problem.
-
-        .. note::
-
-            ``git update-index --chmod=±x`` cannot be used here even
-            though it looks simpler: it has a side effect of also
-            re-staging the current working-tree content as the blob (it
-            implicitly refreshes the index entry). During ``copier
-            update`` the working tree has already been overwritten with
-            the new template content at the time this method runs, so
-            ``--chmod`` would stomp the downstream-edited blob that the
-            update flow needs to reconstruct merge conflicts.
-            ``--cacheinfo`` rewrites the mode on the *existing* blob
-            SHA only, leaving the rest of the entry (and therefore the
-            conflict-reconstruction flow) untouched.
+        Delegates to the destination subproject's VCS backend, which records
+        the executable bit wherever its own index needs explicit updating
+        (for git, only when ``core.fileMode`` is ``false``). Failures are
+        swallowed by the backend so that copying or updating cannot be broken
+        by an unrelated VCS problem.
         """
-        if not self._git_ignores_file_mode:
-            # git will pick up the plain on-disk ``chmod`` from
-            # :meth:`_render_file`; no index manipulation needed.
+        subproject_vcs = self.subproject.vcs
+        if subproject_vcs is None:
             return
-        git = get_git(context_dir=self.subproject.local_abspath)
-        try:
-            # TODO: simplify with ``--format %(objectmode)`` once the
-            # minimum git version is raised to 2.38+ (--format cannot be
-            # combined with --stage; see git-ls-files(1)).
-            result = git("ls-files", "--stage", "--", str(dst_relpath)).strip()
-        except ProcessExecutionError:
-            # git can't read the index — fall back to a silent no-op.
-            return
-        if not result:
-            # File is not tracked yet; nothing to update.
-            return
-        # Format: "<mode> <sha> <stage>\t<path>"
-        meta = result.split("\t", 1)[0].split()
-        current_index_mode = int(meta[0], 8)
-        current_index_sha = meta[1]
-        desired_executable = bool(src_mode & 0o111)
-        current_executable = bool(current_index_mode & 0o111)
-        if desired_executable == current_executable:
-            return
-        new_mode = "100755" if desired_executable else "100644"
-        try:
-            # ``--cacheinfo`` rewrites the entry's mode on the *existing*
-            # blob SHA. Unlike ``--chmod``, it does NOT re-read the
-            # working tree or restage its content.
-            git(
-                "update-index",
-                "--cacheinfo",
-                f"{new_mode},{current_index_sha},{dst_relpath}",
-            )
-        except (OSError, ProcessExecutionError):
-            # git not installed, or some other unrelated git failure
-            # — silently fall back so we never break the render path.
-            pass
+        backend_for(subproject_vcs).sync_executable_bit(
+            self.subproject.local_abspath,
+            str(dst_relpath),
+            bool(src_mode & 0o111),
+        )
 
     def _render_symlink(self, src_relpath: Path, dst_relpath: Path) -> None:
         """Render one symlink.
@@ -1355,13 +1287,18 @@ class Worker:
         """
         self._check_unsafe("update")
         # Check all you need is there
-        if reason := get_git_repo_error(self.subproject.local_abspath):
-            # Git rejected the destination: it is either not a Git repository or
-            # one that this Git cannot read (e.g., a SHA-256 repository with an
-            # old Git), so show why Git rejected it.
+        if self.subproject.vcs not in {"git", "hg"}:
+            # For Git destinations, show why Git rejected the path when it can,
+            # e.g. a SHA-256 repository that this Git cannot read.
+            reason = get_git_repo_error(self.subproject.local_abspath)
+            if reason:
+                raise UserMessageError(
+                    "Updating is only supported in git- or hg-tracked "
+                    "subprojects:\n"
+                    f"{indent(reason.expandtabs(4), '    ')}"
+                )
             raise UserMessageError(
-                "Updating is only supported in git-tracked subprojects:\n"
-                f"{indent(reason.expandtabs(4), '    ')}"
+                "Updating is only supported in git- or hg-tracked subprojects."
             )
         if self.subproject.is_dirty():
             raise UserMessageError(
@@ -1375,7 +1312,7 @@ class Worker:
             )
         if self.template.commit is None:
             raise UserMessageError(
-                "Updating is only supported in git-tracked templates."
+                "Updating is only supported in VCS-tracked templates."
             )
         if not self.subproject.template.version:
             raise UserMessageError(
@@ -1403,7 +1340,22 @@ class Worker:
         self._apply_update()
         self._print_message(self.template.message_after_update)
 
-    def _apply_update(self) -> None:  # noqa: C901
+    def _apply_update(self) -> None:
+        """Apply a template update, using the subproject's VCS engine.
+
+        The VCS used to *write* the project decides how the update is applied,
+        regardless of the template's VCS, so cross-VCS updates work.
+        """
+        if self.subproject.vcs == "git":
+            self._apply_update_git()
+        elif self.subproject.vcs == "hg":
+            self._apply_update_hg()
+        else:
+            raise UserMessageError(
+                f"Updating is not supported for this VCS: {self.subproject.vcs!r}."
+            )
+
+    def _apply_update_git(self) -> None:  # noqa: C901
         git = get_git()
         subproject_top = Path(
             git(
@@ -1731,6 +1683,294 @@ class Worker:
                 self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
             )
 
+    def _apply_update_hg(self) -> None:
+        """Apply a template update to a Mercurial-tracked subproject.
+
+        Unlike the Git engine, this does not rely on Git plumbing. The project
+        working copy is snapshotted, the old and new templates are rendered
+        into temporary directories, and each changed file is reconciled with a
+        three-way merge whose base is the old rendering, "ours" is the project
+        snapshot, and "theirs" is the new rendering. The merge itself is done
+        with `git merge-file`, which needs no repository and is far more
+        portable than the POSIX `diff3` (notably on Windows).
+        """
+        if not is_git_available():
+            raise UserMessageError(
+                "Updating a Mercurial-tracked project requires `git` to be "
+                "installed, to perform three-way file merges."
+            )
+        subproject_root = self.subproject.local_abspath
+        subproject_top = backend_for("hg").repo_root(subproject_root)
+        subproject_subdir = subproject_root.relative_to(subproject_top)
+        with (
+            TemporaryDirectory(prefix=f"{__name__}.presnapshot.") as snapshot,
+            TemporaryDirectory(prefix=f"{__name__}.old_copy.") as old_copy,
+            TemporaryDirectory(prefix=f"{__name__}.new_copy.") as new_copy,
+        ):
+            # Snapshot the project before it is overwritten by the new render.
+            snapshot_root = Path(snapshot)
+            copytree(
+                subproject_root,
+                snapshot_root / subproject_subdir,
+                symlinks=True,
+                dirs_exist_ok=True,
+            )
+            old_root = Path(old_copy) / subproject_subdir
+            new_root = Path(new_copy) / subproject_subdir
+            # Render the old template.
+            with replace(
+                self,
+                dst_path=old_root,
+                data=self.subproject.last_answers,
+                defaults=True,
+                quiet=True,
+                src_path=self.subproject.template.url,  # type: ignore[union-attr]
+                vcs_ref=self.subproject.template.commit,  # type: ignore[union-attr]
+                exclude=[*self.template.exclude, *self.exclude],
+                ask=(),
+            ) as old_worker:
+                old_worker.run_copy()
+            with Phase.use(Phase.MIGRATE):
+                self._execute_tasks(
+                    self.template.migration_tasks("before", self.subproject.template)  # type: ignore[arg-type]
+                )
+            if self.skip_answered is False:
+                self.answers = AnswersMap(external=self._external_data())
+                with suppress(AttributeError):
+                    del self.subproject.last_answers
+            # Files the old template rendered but the user deleted from the
+            # project (absent from the snapshot). They must not be recreated by
+            # the refresh below, unless they match `skip_if_exists`.
+            files_removed = [
+                relpath
+                for relpath in _iter_relative_files(old_root)
+                if relpath != self.answers_relpath
+                and not _entry_exists(snapshot_root / subproject_subdir / relpath)
+            ]
+            # Refresh the project working copy with the new template content.
+            with replace(self, quiet=True) as current_worker:
+                current_worker.run_copy()
+                self.answers = current_worker.answers
+                self.answers.external = self._external_data()
+            # Skip patterns must use the answers loaded or migrated during the
+            # update, so filter only now.
+            for relpath in files_removed:
+                if not self.match_skip(relpath):
+                    _remove_entry(subproject_root / relpath)
+            # Render the new template into a clean directory.
+            with replace(
+                self,
+                dst_path=new_root,
+                data={
+                    k: v
+                    for k, v in self.answers.combined.items()
+                    if not k.startswith("_")
+                    and k not in self.answers.hidden
+                    and isinstance(k, JSONSerializable)
+                    and isinstance(v, JSONSerializable)
+                },
+                defaults=True,
+                quiet=True,
+                src_path=self.subproject.template.url,  # type: ignore[union-attr]
+                vcs_ref=self.resolved_vcs_ref,
+                ask=(),
+            ) as new_worker:
+                new_worker.run_copy()
+            self._reconcile_with_merge(
+                snapshot_root / subproject_subdir,
+                old_root,
+                new_root,
+                subproject_root,
+                {str(p) for p in files_removed},
+            )
+        with Phase.use(Phase.MIGRATE):
+            self._execute_tasks(
+                self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
+            )
+
+    def _reconcile_with_merge(
+        self,
+        snapshot_root: Path,
+        old_root: Path,
+        new_root: Path,
+        project_root: Path,
+        files_removed: set[str],
+    ) -> None:
+        """Replay the template's evolution onto the project via 3-way merges.
+
+        Args:
+            snapshot_root: Pre-update copy of the project subtree.
+            old_root: Rendering of the old template.
+            new_root: Rendering of the new template.
+            project_root: Live project subtree to update in place.
+            files_removed: Files the user deleted from the project; they must
+                not be recreated.
+        """
+        if self.pretend:
+            # Nothing must be touched on disk in pretend mode; the render phase
+            # already reported what would change.
+            return
+        merged_paths: set[Path] = set()
+        rejected_paths: set[Path] = set()
+        kept_paths: set[Path] = set()
+        for relpath in _iter_relative_files(old_root, new_root):
+            if relpath == self.answers_relpath or str(relpath) in files_removed:
+                continue
+            self._reconcile_path(
+                relpath,
+                snapshot_root,
+                project_root,
+                old_root,
+                new_root,
+                merged_paths,
+                rejected_paths,
+                kept_paths,
+            )
+        # Remove directories that became empty after deletions, mirroring the
+        # git engine's behavior of pruning directories dropped from the template.
+        for directory in sorted(
+            (p for p in project_root.rglob("*") if p.is_dir()),
+            key=lambda p: len(p.parts),
+            reverse=True,
+        ):
+            with suppress(OSError):
+                directory.rmdir()
+        if merged_paths or rejected_paths or kept_paths:
+            parts = [
+                _conflict_summary("updated with conflict markers", merged_paths),
+                _conflict_summary("written to `.rej` files", rejected_paths),
+                _conflict_summary("left as your version", kept_paths),
+            ]
+            advice = "Resolve the conflicts, then commit."
+            if rejected_paths:
+                advice = "Resolve the conflicts, remove the `.rej` files, then commit."
+            detail = " ".join(p for p in parts if p)
+            raise UserMessageError(f"Merge conflicts while updating. {detail} {advice}")
+
+    def _reconcile_path(
+        self,
+        relpath: Path,
+        snapshot_root: Path,
+        project_root: Path,
+        old_root: Path,
+        new_root: Path,
+        merged_paths: set[Path],
+        rejected_paths: set[Path],
+        kept_paths: set[Path],
+    ) -> None:
+        """Reconcile a single relative path between old and new template.
+
+        Files the user did not touch take the template version. Files changed on
+        both sides are three-way merged when they are text; binaries and
+        symlinks cannot be merged line-wise, so the user's version is kept and
+        the path is reported as a conflict.
+        """
+        old_p = old_root / relpath
+        new_p = new_root / relpath
+        dst_p = project_root / relpath
+        ours_p = snapshot_root / relpath
+        if self.match_skip(relpath) and _entry_exists(dst_p):
+            return
+        if not _entry_exists(new_p):
+            # Template removed the entry: delete it if untouched by the user.
+            if _entry_exists(old_p) and _same_entry(ours_p, old_p):
+                _remove_entry(dst_p)
+            return
+        user_untouched = (
+            _same_entry(ours_p, old_p)
+            if _entry_exists(old_p)
+            else not (_entry_exists(ours_p))
+        )
+        template_changed = (not _entry_exists(old_p)) or not _same_entry(old_p, new_p)
+        if not template_changed:
+            return
+        if user_untouched:
+            # Take the template version verbatim (file or symlink).
+            _replace_with(new_p, dst_p)
+            return
+        # The user changed the entry too. Symlinks and binaries have no
+        # line-based merge: keep the user's version and report a conflict.
+        if (
+            new_p.is_symlink()
+            or old_p.is_symlink()
+            or ours_p.is_symlink()
+            or _is_binary(new_p)
+            or _is_binary(old_p)
+            or _is_binary(ours_p)
+        ):
+            # `run_copy` overwrote the working copy with the new template, so
+            # restore the user's version from the snapshot before reporting.
+            if _entry_exists(ours_p):
+                _replace_with(ours_p, dst_p)
+            else:
+                _remove_entry(dst_p)
+            kept_paths.add(relpath)
+            return
+        # Text files, changed on both sides.
+        if self.conflict == "rej":
+            self._apply_rej(project_root, ours_p, old_p, new_p, rejected_paths, relpath)
+            return
+        # inline: three-way merge the user's version with the old base and the
+        # new template.
+        self._merge_file(
+            dst_p, ours_p, old_p if _entry_exists(old_p) else _EMPTY, new_p
+        )
+        if _has_conflict_markers(dst_p):
+            merged_paths.add(relpath)
+
+    def _apply_rej(
+        self,
+        project_root: Path,
+        ours_p: Path,
+        old_p: Path,
+        new_p: Path,
+        rejected_paths: set[Path],
+        relpath: Path,
+    ) -> None:
+        """Apply the template change with `git apply --reject` (`--conflict rej`).
+
+        The user's version is restored first (the render overwrote it), then the
+        template's diff is applied on top; hunks that do not apply are written
+        to a `<file>.rej` sidecar, matching git's behavior.
+        """
+        dst_p = project_root / relpath
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        _replace_with(ours_p if _entry_exists(ours_p) else _EMPTY, dst_p)
+        patch = _unified_diff(old_p if _entry_exists(old_p) else _EMPTY, new_p, relpath)
+        with TemporaryDirectory(prefix=f"{__name__}.rej.") as tmp:
+            patch_file = Path(tmp) / "change.patch"
+            patch_file.write_text(patch, errors="surrogateescape")
+            with local.cwd(project_root):
+                rc = get_git()["apply", "--reject", "--", str(patch_file)].run(
+                    retcode=None
+                )[0]
+        if rc != 0:
+            rejected_paths.add(relpath)
+
+    def _merge_file(
+        self, dst_p: Path, ours_p: Path, base_p: Path, theirs_p: Path
+    ) -> None:
+        """3-way merge the user version, base and new template into `dst_p`."""
+        dst_p.parent.mkdir(parents=True, exist_ok=True)
+        if dst_p.is_symlink():
+            dst_p.unlink()
+        dst_p.write_bytes(ours_p.read_bytes() if ours_p.is_file() else b"")
+        rc = get_git()[
+            "merge-file",
+            "-L",
+            "before updating",
+            "-L",
+            "last update",
+            "-L",
+            "after updating",
+            "--",
+            str(dst_p),
+            str(base_p),
+            str(theirs_p),
+        ].run(retcode=None)[0]
+        if rc > 1:
+            raise UserMessageError(f"Merge failed for {dst_p.name}.")
+
     def _git_initialize_repo(self, object_format: str = "sha1") -> None:
         """Initialize a git repository in the current directory.
 
@@ -1959,7 +2199,7 @@ def get_update_data(
             )
         if worker.template.commit is None:
             raise UserMessageError(
-                "Checking is only supported in git-tracked templates."
+                "Checking is only supported in VCS-tracked templates."
             )
         if not worker.subproject.template.version:
             raise UserMessageError(
@@ -1973,6 +2213,104 @@ def get_update_data(
         latest_version = str(worker.template.version)
 
     return (update_available, current_version, latest_version)
+
+
+def _iter_relative_files(*roots: Path) -> Iterator[Path]:
+    """Yield files and symlinks present in any of `roots`, as relative paths.
+
+    Paths are deduplicated and sorted, so callers see each relative path once.
+    Symlinks are yielded as leaves; their targets are not followed.
+    """
+    seen: set[Path] = set()
+    for root in roots:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if path.is_symlink() or path.is_file():
+                seen.add(path.relative_to(root))
+    yield from sorted(seen)
+
+
+def _is_binary(path: Path) -> bool:
+    """Tell whether `path` holds binary content (a NUL byte within a sample)."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open("rb") as f:
+        return b"\0" in f.read(8000)
+
+
+def _same_entry(a: Path, b: Path) -> bool:
+    """Tell whether two working-tree entries are identical.
+
+    Compares symlink targets for symlinks, and exact bytes for regular files.
+    Missing entries never match an existing one.
+    """
+    if not a.exists() and not a.is_symlink():
+        return not b.exists() and not b.is_symlink()
+    if not b.exists() and not b.is_symlink():
+        return False
+    if a.is_symlink() or b.is_symlink():
+        return a.is_symlink() and b.is_symlink() and a.readlink() == b.readlink()
+    return a.read_bytes() == b.read_bytes()
+
+
+_EMPTY = Path(os.devnull)
+"""A path that reads as empty, usable as a merge base for new files."""
+
+
+def _conflict_summary(action: str, paths: set[Path]) -> str:
+    """Describe conflict paths compactly, or return an empty string."""
+    if not paths:
+        return ""
+    names = ", ".join(sorted(str(p) for p in paths))
+    noun = "file" if len(paths) == 1 else "files"
+    return f"{noun.capitalize()} {action}: {names}."
+
+
+def _unified_diff(old_p: Path, new_p: Path, relpath: Path) -> str:
+    """Return a git-style unified diff turning `old_p` into `new_p`.
+
+    Both sides are text lines relative to `relpath`, with `a/` and `b/`
+    prefixes, so the result is directly consumable by `git apply`.
+    """
+    old_lines = old_p.read_text(errors="surrogateescape").splitlines(keepends=True)
+    new_lines = new_p.read_text(errors="surrogateescape").splitlines(keepends=True)
+    diff = difflib.unified_diff(
+        old_lines, new_lines, f"a/{relpath.as_posix()}", f"b/{relpath.as_posix()}"
+    )
+    return "".join(diff)
+
+
+def _entry_exists(path: Path) -> bool:
+    """Tell whether `path` exists as a file, directory or symlink (even broken)."""
+    return path.is_symlink() or path.exists()
+
+
+def _remove_entry(path: Path) -> None:
+    """Remove a file or symlink, ignoring absence."""
+    if path.is_symlink() or path.exists():
+        path.unlink()
+
+
+def _replace_with(src: Path, dst: Path) -> None:
+    """Replace `dst` with a faithful copy of `src` (symlink or regular file)."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _remove_entry(dst)
+    if src.is_symlink():
+        dst.symlink_to(src.readlink())
+    else:
+        copy2(src, dst)
+
+
+def _has_conflict_markers(path: Path) -> bool:
+    """Tell whether a merged file still contains conflict markers."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open("rb") as f:
+        return any(
+            line.rstrip() in {b"<<<<<<< before updating", b">>>>>>> after updating"}
+            for line in f
+        )
 
 
 def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -> None:

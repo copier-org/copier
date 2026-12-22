@@ -1,6 +1,6 @@
 # Creating a template
 
-A template is a directory: usually the root folder of a Git repository.
+A template is a directory: usually the root folder of a Git or Mercurial repository.
 
 The content of the files inside the project template is copied to the destination
 without changes, **unless they end with `.jinja`** (or
