@@ -755,4 +755,4 @@ def test_update_removes_deleted_symlink(
     run_update(dst, defaults=True, overwrite=True)
 
     assert not (dst / "skills" / "foo").exists()
-    assert not (dst / "links" / "foo").is_symlink()
+    assert not os.path.lexists(dst / "links" / "foo")
