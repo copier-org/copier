@@ -78,10 +78,10 @@ from ._types import (
 )
 from ._user_data import AnswersMap, Question, load_answersfile_data
 from ._vcs import (
+    backend_for,
     get_git,
     get_git_object_format,
     get_git_repo_error,
-    is_git_available,
 )
 from .errors import (
     CleanupWarning,
@@ -933,95 +933,25 @@ class Worker:
                         f"{stat.filemode(dst_mode)} to {stat.filemode(src_mode)}",
                         stacklevel=2,
                     )
-            if is_git_available():
-                self._sync_git_index_executable_bit(dst_relpath, src_mode)
+            self._sync_index_executable_bit(dst_relpath, src_mode)
 
-    @cached_property
-    def _git_ignores_file_mode(self) -> bool:
-        """Check whether `core.fileMode` is `false` for the destination."""
-        git = get_git(context_dir=self.subproject.local_abspath)
-        try:
-            # `--type=bool` normalizes truthy/falsy spellings to `true`/`false`.
-            # Exits 1 if the key is unset, where the unix default is `true`.
-            setting = git("config", "--type=bool", "--get", "core.fileMode")
-        except ProcessExecutionError:
-            return False
-        return setting.strip() == "false"
+    def _sync_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
+        """Propagate executable-bit changes to the destination's index.
 
-    def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
-        """Propagate executable-bit changes to the destination's git index.
-
-        Only needed when ``core.fileMode`` is ``false`` (the Windows default
-        and a common opt-out elsewhere): in that case git ignores on-disk
-        mode bits, so the ``chmod`` performed by :meth:`_render_file` is
-        invisible to git, and the executable bit would be silently lost on
-        the user's next commit. To keep the destination's index in sync
-        with the template, we explicitly rewrite the entry's mode via
-        ``git update-index --cacheinfo``.
-
-        When ``core.fileMode`` is ``true`` (or unset, the unix default),
-        this method is a no-op: git already picks up the on-disk ``chmod``
-        as an *unstaged* modification, which matches copier's normal
-        behavior of leaving rendered changes unstaged for user review.
-
-        Also a no-op when the destination is not in a git repository, when
-        the file is not yet tracked (the user's eventual ``git add`` will
-        record the on-disk mode where the platform allows it), or when git
-        is unavailable. All git failures are swallowed so that copying or
-        updating cannot be broken by an unrelated git problem.
-
-        .. note::
-
-            ``git update-index --chmod=±x`` cannot be used here even
-            though it looks simpler: it has a side effect of also
-            re-staging the current working-tree content as the blob (it
-            implicitly refreshes the index entry). During ``copier
-            update`` the working tree has already been overwritten with
-            the new template content at the time this method runs, so
-            ``--chmod`` would stomp the downstream-edited blob that the
-            update flow needs to reconstruct merge conflicts.
-            ``--cacheinfo`` rewrites the mode on the *existing* blob
-            SHA only, leaving the rest of the entry (and therefore the
-            conflict-reconstruction flow) untouched.
+        Delegates to the destination subproject's VCS backend, which records
+        the executable bit wherever its own index needs explicit updating
+        (for git, only when ``core.fileMode`` is ``false``). Failures are
+        swallowed by the backend so that copying or updating cannot be broken
+        by an unrelated VCS problem.
         """
-        if not self._git_ignores_file_mode:
-            # git will pick up the plain on-disk ``chmod`` from
-            # :meth:`_render_file`; no index manipulation needed.
+        subproject_vcs = self.subproject.vcs
+        if subproject_vcs is None:
             return
-        git = get_git(context_dir=self.subproject.local_abspath)
-        try:
-            # TODO: simplify with ``--format %(objectmode)`` once the
-            # minimum git version is raised to 2.38+ (--format cannot be
-            # combined with --stage; see git-ls-files(1)).
-            result = git("ls-files", "--stage", "--", str(dst_relpath)).strip()
-        except ProcessExecutionError:
-            # git can't read the index — fall back to a silent no-op.
-            return
-        if not result:
-            # File is not tracked yet; nothing to update.
-            return
-        # Format: "<mode> <sha> <stage>\t<path>"
-        meta = result.split("\t", 1)[0].split()
-        current_index_mode = int(meta[0], 8)
-        current_index_sha = meta[1]
-        desired_executable = bool(src_mode & 0o111)
-        current_executable = bool(current_index_mode & 0o111)
-        if desired_executable == current_executable:
-            return
-        new_mode = "100755" if desired_executable else "100644"
-        try:
-            # ``--cacheinfo`` rewrites the entry's mode on the *existing*
-            # blob SHA. Unlike ``--chmod``, it does NOT re-read the
-            # working tree or restage its content.
-            git(
-                "update-index",
-                "--cacheinfo",
-                f"{new_mode},{current_index_sha},{dst_relpath}",
-            )
-        except (OSError, ProcessExecutionError):
-            # git not installed, or some other unrelated git failure
-            # — silently fall back so we never break the render path.
-            pass
+        backend_for(subproject_vcs).sync_executable_bit(
+            self.subproject.local_abspath,
+            str(dst_relpath),
+            bool(src_mode & 0o111),
+        )
 
     def _render_symlink(self, src_relpath: Path, dst_relpath: Path) -> None:
         """Render one symlink.
@@ -1355,13 +1285,18 @@ class Worker:
         """
         self._check_unsafe("update")
         # Check all you need is there
-        if reason := get_git_repo_error(self.subproject.local_abspath):
-            # Git rejected the destination: it is either not a Git repository or
-            # one that this Git cannot read (e.g., a SHA-256 repository with an
-            # old Git), so show why Git rejected it.
+        if self.subproject.vcs not in {"git", "hg"}:
+            # For Git destinations, show why Git rejected the path when it can,
+            # e.g. a SHA-256 repository that this Git cannot read.
+            reason = get_git_repo_error(self.subproject.local_abspath)
+            if reason:
+                raise UserMessageError(
+                    "Updating is only supported in git- or hg-tracked "
+                    "subprojects:\n"
+                    f"{indent(reason.expandtabs(4), '    ')}"
+                )
             raise UserMessageError(
-                "Updating is only supported in git-tracked subprojects:\n"
-                f"{indent(reason.expandtabs(4), '    ')}"
+                "Updating is only supported in git- or hg-tracked subprojects."
             )
         if self.subproject.is_dirty():
             raise UserMessageError(

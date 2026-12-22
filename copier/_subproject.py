@@ -9,13 +9,14 @@ from collections.abc import Callable
 from dataclasses import field
 from functools import cached_property
 from pathlib import Path
+from typing import cast
 
 from pydantic.dataclasses import dataclass
 
 from ._template import Template
 from ._types import AbsolutePath, AnyByStrDict, VCSTypes
 from ._user_data import load_answersfile_data
-from ._vcs import get_git, is_in_git_repo
+from ._vcs import backend_for, detect_backend_for_path
 
 
 @dataclass
@@ -40,13 +41,10 @@ class Subproject:
 
         Only applicable for VCS-tracked templates.
         """
-        if self.vcs == "git":
-            return bool(
-                get_git(self.local_abspath)(
-                    "status", "--porcelain", "--", self.local_abspath
-                ).strip()
-            )
-        return False
+        vcs = self.vcs
+        if vcs is None:
+            return False
+        return backend_for(vcs).is_dirty(self.local_abspath)
 
     def _cleanup(self) -> None:
         """Remove temporary files and folders created by the subproject."""
@@ -84,6 +82,7 @@ class Subproject:
     @cached_property
     def vcs(self) -> VCSTypes | None:
         """VCS type of the subproject."""
-        if is_in_git_repo(self.local_abspath):
-            return "git"
-        return None
+        backend = detect_backend_for_path(self.local_abspath)
+        if backend is None:
+            return None
+        return cast(VCSTypes, backend.name)
