@@ -1,8 +1,49 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. This project
-adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) versioning schema, and
-the changelog itself conforms to [Keep A Changelog](https://keepachangelog.com/).
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and
+this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) versioning.
+
+## [9.19.2](https://github.com/copier-org/copier/releases/tag/v9.19.2) - 2026-12-22
+
+### Changed
+
+- Raise lower bound of dunamai to v1.12.0
+    ([#2948](https://github.com/copier-org/copier/pull/2948)).
+- Read Git `core.fileMode` setting only once per run
+    ([#2960](https://github.com/copier-org/copier/pull/2960)).
+
+### Fixed
+
+- Disable git auto maintenance and gc to avoid race conditions
+    ([#2902](https://github.com/copier-org/copier/pull/2902)).
+- Use NUL-delimited Git path listings
+    ([#2925](https://github.com/copier-org/copier/pull/2925)).
+- Don't capture mouse events in prompts
+    ([#2867](https://github.com/copier-org/copier/pull/2867)).
+- Infer untagged commit versions so distance preserves tag order
+    ([#2936](https://github.com/copier-org/copier/pull/2936)).
+- Restore compatibility with plumbum 1.6.9
+    ([#2947](https://github.com/copier-org/copier/pull/2947)).
+- Enable updating Git repositories with SHA-256 object format
+    ([#2932](https://github.com/copier-org/copier/pull/2932),
+    [#2963](https://github.com/copier-org/copier/pull/2963)).
+- Render skip-if-exists patterns after loading update answers
+    ([#2955](https://github.com/copier-org/copier/pull/2955)).
+- Close the template's `os.scandir` directory scans when a render fails
+    ([#2959](https://github.com/copier-org/copier/pull/2959)).
+- Isolate `git ls-remote` from enclosing repository config
+    ([#2958](https://github.com/copier-org/copier/pull/2958)).
+- Fail update when git cannot reapply project changes
+    ([#3006](https://github.com/copier-org/copier/pull/3006)).
+
+### Security
+
+- [GHSA-gphj-7pjm-g589](https://github.com/advisories/GHSA-gphj-7pjm-g589): Harden Git
+    operations for untrusted templates.
+- [GHSA-6v92-69x2-366q](https://github.com/advisories/GHSA-6v92-69x2-366q): Disallow
+    rendering `.git` metadata from templates.
 
 ## v9.19.1 (2026-10-13)
 
