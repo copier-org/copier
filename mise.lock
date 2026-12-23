@@ -3,50 +3,50 @@
 lockfile_version = 4
 
 [[tools.biome]]
-version = "2.6.11"
+version = "2.6.12"
 backend = "aqua:biomejs/biome"
-specifiers = ["2.6.11"]
+specifiers = ["2.6.12"]
 
 [tools.biome."platforms.linux-arm64"]
-checksum = "sha256:d79702c12ec362865d8865a0ab4932797bb337bf3ab71377180bd7a174a0057e"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-linux-arm64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454253"
+checksum = "sha256:2fa8e850408874cdc01302f49d5951273be076521e4d5e0872ac8d455bf9c703"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-linux-arm64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685199"
 provenance = "github-attestations"
 
 [tools.biome."platforms.linux-arm64-musl"]
-checksum = "sha256:d79702c12ec362865d8865a0ab4932797bb337bf3ab71377180bd7a174a0057e"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-linux-arm64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454253"
+checksum = "sha256:2fa8e850408874cdc01302f49d5951273be076521e4d5e0872ac8d455bf9c703"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-linux-arm64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685199"
 provenance = "github-attestations"
 
 [tools.biome."platforms.linux-x64"]
-checksum = "sha256:c94c3ec02725db5bbeef2904990238f0321e8ba7c6a9f98b94f294719b0d3173"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-linux-x64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454254"
+checksum = "sha256:d28f1c467655b1e1dd0a90e3459d6f954c50a9e9f463838042fd82ddb2dee400"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-linux-x64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685207"
 provenance = "github-attestations"
 
 [tools.biome."platforms.linux-x64-musl"]
-checksum = "sha256:c94c3ec02725db5bbeef2904990238f0321e8ba7c6a9f98b94f294719b0d3173"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-linux-x64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454254"
+checksum = "sha256:d28f1c467655b1e1dd0a90e3459d6f954c50a9e9f463838042fd82ddb2dee400"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-linux-x64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685207"
 provenance = "github-attestations"
 
 [tools.biome."platforms.macos-arm64"]
-checksum = "sha256:d8242c51befc5685867cf6d103455e67a54a3de203f2287887806a95352f3f2b"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-darwin-arm64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454261"
+checksum = "sha256:5cbf5433d99a00f836d6082067acd1d39a973a12fb726617e4e28756ad0d93ff"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-darwin-arm64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685194"
 provenance = "github-attestations"
 
 [tools.biome."platforms.macos-x64"]
-checksum = "sha256:5f0719892639cbc60736db80f904a17dfbe678ac8828400c2aa6f568cae2f8ed"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-darwin-x64"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454255"
+checksum = "sha256:1212a6891e8437f231862df52036447e2e91315cfa2adc8e6f8905205bdd7c5d"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-darwin-x64"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685195"
 provenance = "github-attestations"
 
 [tools.biome."platforms.windows-x64"]
-checksum = "sha256:e9d5bfdb7fbcad553b1b3633b2001c6bba7d0c231c59618aaca8e749d3b7eb07"
-url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.11/biome-win32-x64.exe"
-url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/870454257"
+checksum = "sha256:4079a3bdc2b0eac898ac626831b779bd8547236a10cbbbe2138a005b2e9f3ecd"
+url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.6.12/biome-win32-x64.exe"
+url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/923685201"
 provenance = "github-attestations"
 
 [[tools.difftastic]]
