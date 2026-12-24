@@ -9,7 +9,7 @@ permissions:
 
 env:
   # renovate: datasource=github-releases depName=mise packageName=jdx/mise extractVersion=^v(?<version>.+)$
-  MISE_VERSION: "2026.12.15"
+  MISE_VERSION: "2026.12.16"
 
 jobs:
   autofix:
