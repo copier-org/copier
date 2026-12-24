@@ -756,3 +756,50 @@ def test_update_removes_deleted_symlink(
 
     assert not (dst / "skills" / "foo").exists()
     assert not os.path.lexists(dst / "links" / "foo")
+
+
+def test_update_removes_deleted_symlink_after_target_dir(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Deleted symlink whose target directory is removed earlier in the update.
+
+    Directories are cleaned up in sorted order, so `a_skills` is removed before
+    `z_links`. By the time `z_links/foo` is visited, its target is gone and the
+    dangling symlink is classified as `common_funny` by `dircmp`.
+    """
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yml": "_preserve_symlinks: true",
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "a_skills" / "foo" / "file.txt": "hello",
+            src / "z_links" / "foo": Path("..") / "a_skills" / "foo",
+        }
+    )
+
+    with local.cwd(src):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+        git("tag", "1.0.0")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True, vcs_ref="1.0.0")
+
+    assert (dst / "z_links" / "foo").is_symlink()
+
+    with local.cwd(src):
+        git("rm", "-rq", "a_skills/foo", "z_links/foo")
+        git("commit", "-m", "drop foo")
+        git("tag", "2.0.0")
+
+    with local.cwd(dst):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+
+    run_update(dst, defaults=True, overwrite=True)
+
+    assert not (dst / "a_skills" / "foo").exists()
+    assert not os.path.lexists(dst / "z_links" / "foo")

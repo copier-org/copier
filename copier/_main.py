@@ -1998,9 +1998,16 @@ def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -
     to_rm = []
     subdirs = {}
     with suppress(NotADirectoryError, FileNotFoundError):
-        to_rm = cmp.left_only
+        to_rm = list(cmp.left_only)
         if rm_common:
-            to_rm += cmp.common_files + cmp.common_dirs
+            # `dircmp` uses `os.stat`, which follows symlinks, so a dangling
+            # symlink (e.g. one whose target directory was already removed) is
+            # classified as `common_funny` rather than as a file or directory.
+            to_rm += (
+                cmp.common_files
+                + cmp.common_dirs
+                + [name for name in cmp.common_funny if (prefix / name).is_symlink()]
+            )
         subdirs = cmp.subdirs
     # Remove files found only in old template copy
     for name in to_rm:
