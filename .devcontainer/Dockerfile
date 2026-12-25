@@ -1,4 +1,4 @@
-FROM ghcr.io/jdx/mise:2026.12.16-debian
+FROM ghcr.io/jdx/mise:2026.12.17-debian
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash vscode \
     && chown -R vscode:vscode /mise
