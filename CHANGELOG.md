@@ -2,48 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and
-this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) versioning.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) versioning.
 
 ## [9.19.2](https://github.com/copier-org/copier/releases/tag/v9.19.2) - 2026-12-22
 
 ### Changed
 
-- Raise lower bound of dunamai to v1.12.0
-    ([#2948](https://github.com/copier-org/copier/pull/2948)).
-- Read Git `core.fileMode` setting only once per run
-    ([#2960](https://github.com/copier-org/copier/pull/2960)).
+- Raise lower bound of dunamai to v1.12.0 ([#2948](https://github.com/copier-org/copier/pull/2948)).
+- Read Git `core.fileMode` setting only once per run ([#2960](https://github.com/copier-org/copier/pull/2960)).
 
 ### Fixed
 
-- Disable git auto maintenance and gc to avoid race conditions
-    ([#2902](https://github.com/copier-org/copier/pull/2902)).
-- Use NUL-delimited Git path listings
-    ([#2925](https://github.com/copier-org/copier/pull/2925)).
-- Don't capture mouse events in prompts
-    ([#2867](https://github.com/copier-org/copier/pull/2867)).
-- Infer untagged commit versions so distance preserves tag order
-    ([#2936](https://github.com/copier-org/copier/pull/2936)).
-- Restore compatibility with plumbum 1.6.9
-    ([#2947](https://github.com/copier-org/copier/pull/2947)).
-- Enable updating Git repositories with SHA-256 object format
-    ([#2932](https://github.com/copier-org/copier/pull/2932),
-    [#2963](https://github.com/copier-org/copier/pull/2963)).
-- Render skip-if-exists patterns after loading update answers
-    ([#2955](https://github.com/copier-org/copier/pull/2955)).
-- Close the template's `os.scandir` directory scans when a render fails
-    ([#2959](https://github.com/copier-org/copier/pull/2959)).
-- Isolate `git ls-remote` from enclosing repository config
-    ([#2958](https://github.com/copier-org/copier/pull/2958)).
-- Fail update when git cannot reapply project changes
-    ([#3006](https://github.com/copier-org/copier/pull/3006)).
+- Disable git auto maintenance and gc to avoid race conditions ([#2902](https://github.com/copier-org/copier/pull/2902)).
+- Use NUL-delimited Git path listings ([#2925](https://github.com/copier-org/copier/pull/2925)).
+- Don't capture mouse events in prompts ([#2867](https://github.com/copier-org/copier/pull/2867)).
+- Infer untagged commit versions so distance preserves tag order ([#2936](https://github.com/copier-org/copier/pull/2936)).
+- Restore compatibility with plumbum 1.6.9 ([#2947](https://github.com/copier-org/copier/pull/2947)).
+- Enable updating Git repositories with SHA-256 object format ([#2932](https://github.com/copier-org/copier/pull/2932), [#2963](https://github.com/copier-org/copier/pull/2963)).
+- Render skip-if-exists patterns after loading update answers ([#2955](https://github.com/copier-org/copier/pull/2955)).
+- Close the template's `os.scandir` directory scans when a render fails ([#2959](https://github.com/copier-org/copier/pull/2959)).
+- Isolate `git ls-remote` from enclosing repository config ([#2958](https://github.com/copier-org/copier/pull/2958)).
+- Fail update when git cannot reapply project changes ([#3006](https://github.com/copier-org/copier/pull/3006)).
 
 ### Security
 
-- [GHSA-gphj-7pjm-g589](https://github.com/advisories/GHSA-gphj-7pjm-g589): Harden Git
-    operations for untrusted templates.
-- [GHSA-6v92-69x2-366q](https://github.com/advisories/GHSA-6v92-69x2-366q): Disallow
-    rendering `.git` metadata from templates.
+- [GHSA-gphj-7pjm-g589](https://github.com/advisories/GHSA-gphj-7pjm-g589): Harden Git operations for untrusted templates.
+- [GHSA-6v92-69x2-366q](https://github.com/advisories/GHSA-6v92-69x2-366q): Disallow rendering `.git` metadata from templates.
 
 ## v9.19.1 (2026-10-13)
 
@@ -76,10 +60,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 - prevent trust bypass via ambiguous URL characters
 
-    To prevent URL confusion attacks, trusted prefix matching is now restricted to
-    repository URL paths containing only [RFC 3986 §2.3] "unreserved" characters
-    (letters, digits, `-`, `.`, `_`, `~`) and `/`. URL paths containing other
-    characters now require an exact, verbatim match.
+    To prevent URL confusion attacks, trusted prefix matching is now restricted to repository URL paths containing only [RFC 3986 §2.3] "unreserved" characters (letters, digits, `-`, `.`, `_`, `~`) and `/`. URL paths containing other characters now require an exact, verbatim match.
 
 [RFC 3986 §2.3]: https://datatracker.ietf.org/doc/html/rfc3986#section-2.3
 
@@ -148,8 +129,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 - report template path for Jinja errors in path segments (#2686)
 - fix answers file override/setting to use full path and not only filename
 - treat blank boolean strings as false (#2675)
-- **updating**: don't skip gitignored `.rej` files when converting to inline conflict
-    markers (#2668)
+- **updating**: don't skip gitignored `.rej` files when converting to inline conflict markers (#2668)
 
 ### Refactor
 
@@ -239,11 +219,9 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### Fix
 
-- **updating**: apply skip-if-exists patterns as gitignore-style at subproject root in
-    update algorithm
+- **updating**: apply skip-if-exists patterns as gitignore-style at subproject root in update algorithm
 - **updating**: anchor removed file paths to project root in update algorithm
-- **updating**: normalize user-deleted paths before skip-if-exists pattern matching
-    during updates
+- **updating**: normalize user-deleted paths before skip-if-exists pattern matching during updates
 
 ### Refactor
 
@@ -255,18 +233,15 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### Fix
 
-- **updating**: include non-question answers when generating fresh copy of new
-    template
-- **updating**: ignore Git hooks on internal checkout before 3-way merging file with
-    conflicts (#2432)
+- **updating**: include non-question answers when generating fresh copy of new template
+- **updating**: ignore Git hooks on internal checkout before 3-way merging file with conflicts (#2432)
 - avoid pattern deprecation warning for `pathspec` v1.0.0+
 
 ## v9.11.2 (2026-01-20)
 
 ### Fix
 
-- **updating**: restore support for preserved symlinks pointing outside subproject
-    (#2427)
+- **updating**: restore support for preserved symlinks pointing outside subproject (#2427)
 
 ### Security
 
@@ -277,15 +252,13 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### Fix
 
-- **updating**: avoid circular reference when rendering JSON-serialized `_copier_conf`
-    variable
+- **updating**: avoid circular reference when rendering JSON-serialized `_copier_conf` variable
 
 ## v9.11.0 (2025-11-20)
 
 ### Feat
 
-- **updating**: allow updating a dirty Git repository when the subproject directory is
-    clean (#2369)
+- **updating**: allow updating a dirty Git repository when the subproject directory is clean (#2369)
 - add support for custom question icons (#2381)
 - add support for conditionally unsetting a question's default value
 
@@ -302,11 +275,9 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### Fix
 
-- **updating**: render templated skip-if-exists patterns before applying patch with
-    excluded paths
+- **updating**: render templated skip-if-exists patterns before applying patch with excluded paths
 - **updating**: exclude only Git-ignored files when applying patch
-- **updating**: ignore paths added to the `_exclude` list in new template version when
-    updating
+- **updating**: ignore paths added to the `_exclude` list in new template version when updating
 
 ## v9.10.2 (2025-09-09)
 
@@ -353,13 +324,11 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 ### Feat
 
 - add support for providing serialized answers to multiselect choice questions
-- **updating**: add VCS ref sentinel `:current:` for referring to the current template
-    ref
+- **updating**: add VCS ref sentinel `:current:` for referring to the current template ref
 
 ### Fix
 
-- avoid infinite recursion when accessing `_copier_conf.answers_file` via Jinja
-    context hook
+- avoid infinite recursion when accessing `_copier_conf.answers_file` via Jinja context hook
 - validate default answers
 - correct git stage order on merge conflicts
 
@@ -399,8 +368,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 - explicitly specify file encoding for windows (#2007)
 - auto-detect encoding when reading external data file
 - **settings**: auto-detect encoding when reading settings file
-- **cli**: auto-detect encoding when reading unicode-encoded file specified with
-    `--data-file`
+- **cli**: auto-detect encoding when reading unicode-encoded file specified with `--data-file`
 - expose only answers in question rendering context
 - ignore `$file` if `$file.tmpl` exists when subdirectory is used
 - decode external data file content explicitly as UTF-8
@@ -424,8 +392,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 - correctly record missing stages in index for merge conflicts (#1907)
 - allow importing from a file that has a conditional name
-- **updating**: don't crash when file is removed from template's `.gitignore` file
-    (#1886)
+- **updating**: don't crash when file is removed from template's `.gitignore` file (#1886)
 - **deps**: update dependency packaging to v24.2
 - re-render answers file path when producing render context
 - restore compatibility with Git prior to v2.31 (#1838)
@@ -511,8 +478,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 ### Feat
 
 - Conflicts on updates now appear as git merge conflicts, also on VSCode
-- **choices**: support questionary checkbox for multiple choices using
-    `multiselect: true`.
+- **choices**: support questionary checkbox for multiple choices using `multiselect: true`.
 
 ### Fix
 
@@ -532,8 +498,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### BREAKING CHANGE
 
-- Changes the return code for unsafe template error from 2 to 4 to avoid return code
-    collision with Plumbum's `SwitchError` type errors which use return code 2.
+- Changes the return code for unsafe template error from 2 to 4 to avoid return code collision with Plumbum's `SwitchError` type errors which use return code 2.
 
 ### Feat
 
@@ -545,8 +510,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 - **vcs**: prevent local clone from being stuck by gpg prompts (#1360)
 - **pydantic**: compatible with 2.4+, solving `FieldValidationInfo` warning (#1342)
 - fix answer validation for `type: str` questions
-- version guess from tags that don't start with `v`, but are still PEP440 compliant
-    (#1048)
+- version guess from tags that don't start with `v`, but are still PEP440 compliant (#1048)
 - **cli**: use return code 4 for unsafe template error
 - **nix**: detect build version appropriately
 
@@ -602,22 +566,15 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ### BREAKING CHANGE
 
-- Updates will overwrite existing files always. If you need to select only some files,
-    just use `git mergetool` or `git difftool` after updating.
+- Updates will overwrite existing files always. If you need to select only some files, just use `git mergetool` or `git difftool` after updating.
 - Flag `--overwrite/-w` disappeared from `copier update`. It is now implicit.
 - To update via API, `overwrite=True` is now required.
 - The default update conflict mode is now `inline` instead of `rej`.
 - By default, updates now consider 3 lines of context instead of just 1.
-- All CLI calls to Copier must now include the subcommand as the 1st argument. For
-    example, `copier` must become now `copier update`; also `copier ./tpl ./dst` must
-    become `copier copy ./tpl ./dst`.
-- All flags must go after the subcommand now. For example,
-    `copier -r HEAD update ./dst` must now become `copier update -r HEAD ./dst` or
-    `copier update ./dst -r HEAD`.
-- Automatic mode removed. Since now subcommands are required, the automatic mode is
-    removed.
-- Deprecated `copier.copy` function is removed. Use `copier.run_copy`,
-    `copier.run_update` or `copier.run_recopy` explicitly as needed.
+- All CLI calls to Copier must now include the subcommand as the 1st argument. For example, `copier` must become now `copier update`; also `copier ./tpl ./dst` must become `copier copy ./tpl ./dst`.
+- All flags must go after the subcommand now. For example, `copier -r HEAD update ./dst` must now become `copier update -r HEAD ./dst` or `copier update ./dst -r HEAD`.
+- Automatic mode removed. Since now subcommands are required, the automatic mode is removed.
+- Deprecated `copier.copy` function is removed. Use `copier.run_copy`, `copier.run_update` or `copier.run_recopy` explicitly as needed.
 - default values must be of the same type than the question.
 
 ### Feat
@@ -634,8 +591,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 - **cli**: display subcommand args meaning
 - preserver recursive symlinks
 - work around Pydantic bug when parsing choices
-- skip validating question and generating its default value when its skip condition is
-    met
+- skip validating question and generating its default value when its skip condition is met
 
 ### Refactor
 
@@ -666,8 +622,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 - let answers file exist in a subdirectory
 - validate answers given via CLI/API
 - exclude nothing by default when using subdirectory
-- add native OS directory separator variable in `_copier_conf.sep` to allow generating
-    dynamic directory structures
+- add native OS directory separator variable in `_copier_conf.sep` to allow generating dynamic directory structures
 - nix support
 
 ### Fix
@@ -767,8 +722,7 @@ this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) ver
 
 ## [6.0.0] - 2022-05-15
 
-[All changes here](https://github.com/copier-org/copier/issues?q=milestone%3Av6.0.0).
-Summary:
+[All changes here](https://github.com/copier-org/copier/issues?q=milestone%3Av6.0.0). Summary:
 
 ### Added
 
@@ -782,69 +736,45 @@ Summary:
 - Python 3.9 support.
 - Python 3.10 support.
 - Support empty templates suffix, telling Copier to render every file.
-- Added `--defaults` flag to use default answers to questions, which might be null if
-    not specified.
+- Added `--defaults` flag to use default answers to questions, which might be null if not specified.
 - Added `--overwrite` flag to overwrite files that already exist, without asking.
-- In migration scripts, we have the new environment variables `$VERSION_PEP440_FROM`,
-    `$VERSION_PEP440_CURRENT` and `$VERSION_PEP440_TO`, which will always get a valid
-    PEP440 version identifier, without the `v` prefix, allowing your migration scripts
-    to have a valid standard where to base their logic.
-- Raise a CopierAnswersInterrupt instead of a bare KeyboardInterrupt to provide
-    callers with additional context - such as the partially completed AnswersMap.
+- In migration scripts, we have the new environment variables `$VERSION_PEP440_FROM`, `$VERSION_PEP440_CURRENT` and `$VERSION_PEP440_TO`, which will always get a valid PEP440 version identifier, without the `v` prefix, allowing your migration scripts to have a valid standard where to base their logic.
+- Raise a CopierAnswersInterrupt instead of a bare KeyboardInterrupt to provide callers with additional context - such as the partially completed AnswersMap.
 - Support for `user_defaults`, which take precedence over template defaults.
-- Copy dirty changes from a Git-tracked template to the project by default, to make
-    testing easier.
+- Copy dirty changes from a Git-tracked template to the project by default, to make testing easier.
 - Advertise clearly which version is being copied or updated in the CLI.
 - Add jinja variable `_copier_python` to provide Python `sys.executable`.
 
 ### Changed
 
 - Fully refactored core.
-- Running `copier copy` on a preexisting project now recopies the project instead of
-    updating it. That means that it respects old answers, but ignores history diff.
+- Running `copier copy` on a preexisting project now recopies the project instead of updating it. That means that it respects old answers, but ignores history diff.
 - We use Jinja 2 defaults now. `{{ }}` instead of `[[ ]]` and similar.
 - We keep trailing newlines by default for Jinja 2 templates.
 - Copier will never ask for overwriting the answers file.
-- Multi-typed choices follow the same type-casting logic as any other question, so
-    it's easier to reason about them. However, if you were using this feature, you might
-    be surprised about its side effects if you don't specify the type explicitly. Just
-    add `type: yaml` to make it behave _mostly_ as before. Or just don't use that, it's
-    complicated anyway (warn added to docs).
+- Multi-typed choices follow the same type-casting logic as any other question, so it's easier to reason about them. However, if you were using this feature, you might be surprised about its side effects if you don't specify the type explicitly. Just add `type: yaml` to make it behave _mostly_ as before. Or just don't use that, it's complicated anyway (warn added to docs).
 - Changed `--force` to be the same as `--defaults --overwrite`.
 - Copied files will reflect permissions on the same files in the template.
 - Copier now uses `git clone --filter=blob:none` when cloning, to be faster.
-- Removing files from templates will remove them too from the subprojects when they
-    get updated.
+- Removing files from templates will remove them too from the subprojects when they get updated.
 
 ### Deprecated
 
-- Deprecated `now` and `make_secret` functions. If your template used those, Copier
-    will emit warnings leading you on how to upgrade it.
-- Templates marked with `_min_copier_version` below 6 will still default to use
-    bracket-based Jinja defaults, but that will disappear soon. If you want your
-    template to work on Copier 5 and 6, make sure to declare `_envops` explicitly in
-    your `copier.yaml`.
-- `copier.copy()` is confusing, now that actually copying and updating are 2
-    completely different actions (before, you were actually always updating if
-    possible). Its direct equivalent is now `copier.run_auto()`, and `copier.copy()`
-    will disappear in the future.
+- Deprecated `now` and `make_secret` functions. If your template used those, Copier will emit warnings leading you on how to upgrade it.
+- Templates marked with `_min_copier_version` below 6 will still default to use bracket-based Jinja defaults, but that will disappear soon. If you want your template to work on Copier 5 and 6, make sure to declare `_envops` explicitly in your `copier.yaml`.
+- `copier.copy()` is confusing, now that actually copying and updating are 2 completely different actions (before, you were actually always updating if possible). Its direct equivalent is now `copier.run_auto()`, and `copier.copy()` will disappear in the future.
 
 ### Removed
 
 - Minimal supported Python version is now 3.7 (dropped Python 3.6 support).
-- Removed the `json` method on `_copier_conf`. Where you would previously use
-    `_copier_conf.json()` in your templates, please now use `_copier_conf|to_json`
-    instead.
+- Removed the `json` method on `_copier_conf`. Where you would previously use `_copier_conf.json()` in your templates, please now use `_copier_conf|to_json` instead.
 - `--subdirectory` flag, which was confusing... and probably useless.
 - Lots of dead code.
 
 ### Fixed
 
-- A directory that gets an empty name works as expected: not copied (nor its
-    contents).
-- When comparing versions to update, PEP 440 is always used now. This way, we avoid
-    fake ordering when Git commit descriptions happen to be ordered in a non-predictable
-    way.
+- A directory that gets an empty name works as expected: not copied (nor its contents).
+- When comparing versions to update, PEP 440 is always used now. This way, we avoid fake ordering when Git commit descriptions happen to be ordered in a non-predictable way.
 - Answers file will only remember answers to questions specified in the questionary.
 
 ## [5.1.0] - 2020-08-17
@@ -858,9 +788,7 @@ Summary:
 
 [All changes here](https://github.com/copier-org/copier/milestone/2?closed=1). Summary:
 
-- Add `--prerelease` flag, which will be `False` by default. This is a behavioral
-    change and that's basically why I'm doing a new major release. All other changes are
-    minor here.
+- Add `--prerelease` flag, which will be `False` by default. This is a behavioral change and that's basically why I'm doing a new major release. All other changes are minor here.
 - Better docs.
 
 ## [4.1.0] - 2020-08-10
@@ -876,8 +804,7 @@ Summary:
 
 [All changes here](https://github.com/copier-org/copier/milestone/11?closed=1). Summary:
 
-- Fix wrong templated default answers classification, which produced some questions
-    being ignored.
+- Fix wrong templated default answers classification, which produced some questions being ignored.
 
 ## [4.0.1] - 2020-06-23
 
@@ -890,8 +817,7 @@ Summary:
 
 [All changes here](https://github.com/copier-org/copier/milestone/9?closed=1). Summary:
 
-- Remove semver to avoid having 2 different versioning systems. We stick to PEP 440
-    now.
+- Remove semver to avoid having 2 different versioning systems. We stick to PEP 440 now.
 - Remember where an answer comes from.
 - Do not re-ask to the user if already answer via `--data`.
 - Support pre-migration scripts that modify the answers file.
@@ -913,8 +839,7 @@ Summary:
 
 ## [3.0.0] - 2020-03
 
-This is a big release with many new features added and improved. The code base also
-received a lot of love and hardening.
+This is a big release with many new features added and improved. The code base also received a lot of love and hardening.
 
 ### Features
 
@@ -922,13 +847,11 @@ received a lot of love and hardening.
 - Dropped support for deprecated `voodoo.json`.
 - Introduced gitignore-style patterns for `exclude` und `skip-if-exists`.
 - Dropped support for `include` option.
-- Added support for extending content of config files via content of other files via
-    `pyaml-include`.
+- Added support for extending content of config files via content of other files via `pyaml-include`.
 - Customizable template extension.
 - Ability to remember last answers.
 - Ability to choose where to remember them.
-- Template upgrades support, (based on the previous points) with migration tasks
-    specification.
+- Template upgrades support, (based on the previous points) with migration tasks specification.
 - Extended questions format, supporting help, format, choices and secrets.
 - More beautiful prompts.
 - New CLI experience.
@@ -947,29 +870,22 @@ received a lot of love and hardening.
 
 ### [2.5.0] - 2019-06-16
 
-- Expanduser on all paths (so "~/foo/bar" is expanded to
-    "<YOUR_HOME_FOLDER>/foo/bar").
+- Expanduser on all paths (so "~/foo/bar" is expanded to "<YOUR_HOME_FOLDER>/foo/bar").
 - Improve the output when running tasks.
 - Remove the destination folder if the copy process or one of the tasks fail.
 - Add a `cleanup_on_error` flag to optionally disable the cleanup feature.
-- Add the `skip_if_exists` option to skip files, without asking, if they already
-    exists in the destination folder.
+- Add the `skip_if_exists` option to skip files, without asking, if they already exists in the destination folder.
 
 ## [2.4.2] - 2019-06-09
 
-- Fix MAJOR bug that was preventing the `_exclude`, `_include` and `_tasks` keys from
-    `copier.yml` (or alternatives) to be used at all. It also interpreted `_tasks` as a
-    user-provided variable.
+- Fix MAJOR bug that was preventing the `_exclude`, `_include` and `_tasks` keys from `copier.yml` (or alternatives) to be used at all. It also interpreted `_tasks` as a user-provided variable.
 
 ### [2.4.0] - 2019-06-08
 
-- Empty folders are now copied. The folders are also displayed in the console output
-    instead of just the files.
-- `prompt_bool` can now have an undefined default (and answer is mandatory in that
-    case).
+- Empty folders are now copied. The folders are also displayed in the console output instead of just the files.
+- `prompt_bool` can now have an undefined default (and answer is mandatory in that case).
 - Reactivates the `copier.yml` and `copier.yaml` as configuration files.
-- The new `extra_paths` argument specifies additional paths to find templates to
-    inherit from.
+- The new `extra_paths` argument specifies additional paths to find templates to inherit from.
 
 ### [2.3.0] - 2019-04-17
 
@@ -983,20 +899,16 @@ received a lot of love and hardening.
 ### [2.1.0] - 2019-02-08
 
 - Task runner 🎉.
-- Use `_exclude`, `_include`, and `_tasks` keys in `copier.yml` as the default values
-    for the `.copy()` arguments `exclude`, `include`, and `tasks`.
+- Use `_exclude`, `_include`, and `_tasks` keys in `copier.yml` as the default values for the `.copy()` arguments `exclude`, `include`, and `tasks`.
 
 ### [2.0.0] - 2019-02-07
 
 - Rebranded from `Voodoo` to `Copier`!
 - Dropped support for Python 2.x, the minimal version is now Python 3.5.
 - Cleanup and 100% test coverage.
-- The recommended configuration file is now `copier.yaml`, but a `copier.json` can be
-    used as well. The old `voodoo.json` is also supported _for now_ but is deprecated
-    and will be removed in version 2.2.
+- The recommended configuration file is now `copier.yaml`, but a `copier.json` can be used as well. The old `voodoo.json` is also supported _for now_ but is deprecated and will be removed in version 2.2.
 - Python package format updated to the latest standard (no `setup.py` 😵).
-- Renamed the `render_skeleton()` function to `copy()`. The function signature remains
-    almost the same, the only changes are:
+- Renamed the `render_skeleton()` function to `copy()`. The function signature remains almost the same, the only changes are:
     - `filter_this` parameter is now called `exclude`.
     - `ignore_this` parameter is now called just `ignore`.
 - Dropped the idea of storing the templates in a hidden `$HOME` folder.

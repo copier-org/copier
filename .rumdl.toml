@@ -7,6 +7,9 @@ exclude = ["CLAUDE.md"]
 "AGENTS.md" = "standard"
 "AI_POLICY.md" = "standard"
 
+[per-file-ignores]
+"CHANGELOG.md" = ["MD013"]
+
 [MD013]
 reflow = true
 code-blocks = false
