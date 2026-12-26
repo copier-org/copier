@@ -285,50 +285,50 @@ url_api = "https://api.github.com/repos/rvben/rumdl/releases/assets/930763902"
 provenance = "github-attestations"
 
 [[tools.tombi]]
-version = "1.12.6"
+version = "1.12.7"
 backend = "aqua:tombi-toml/tombi"
-specifiers = ["1.12.6"]
+specifiers = ["1.12.7"]
 
 [tools.tombi."platforms.linux-arm64"]
-checksum = "sha256:ed7922c2b435a6c45b31d8b10342134f8fcc02a0047f5cafd160d986f42c14ec"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937643489"
+checksum = "sha256:4df3a04d485f35069b5a65a93b145aba386591473b8d6a0721e18b3266e90dad"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968485"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.linux-arm64-musl"]
-checksum = "sha256:ed7922c2b435a6c45b31d8b10342134f8fcc02a0047f5cafd160d986f42c14ec"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937643489"
+checksum = "sha256:4df3a04d485f35069b5a65a93b145aba386591473b8d6a0721e18b3266e90dad"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968485"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.linux-x64"]
-checksum = "sha256:5448404fc0e09107037bd8ad5e2e25a5ffdccd0a4f1c1480b48d6b4d16bc3c9c"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937644357"
+checksum = "sha256:5290a3849fdc877c1fc403ed424f2b065d3ff43fa34a40fa7d6df5432114c72d"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968558"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.linux-x64-musl"]
-checksum = "sha256:5448404fc0e09107037bd8ad5e2e25a5ffdccd0a4f1c1480b48d6b4d16bc3c9c"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937644357"
+checksum = "sha256:5290a3849fdc877c1fc403ed424f2b065d3ff43fa34a40fa7d6df5432114c72d"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968558"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.macos-arm64"]
-checksum = "sha256:9d4075fefe2357db5920e6b753f2a836ac6820c2eda135b246f0e956b66c9939"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937643484"
+checksum = "sha256:0aa9a21ff6b5fd71bc7c22ff748d6fa90c49358d84ce2191adceab62fe4ba240"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968480"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.macos-x64"]
-checksum = "sha256:b2401d54ae2fd8e4894f8dfc70d48a8f9dcd0ca07a6b104b634608152eaa1220"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937643488"
+checksum = "sha256:1de54fba2182e919404cbc77bb034b6ac1bdfbee184d9a41cbab53d334f588d8"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968481"
 provenance = "github-attestations"
 
 [tools.tombi."platforms.windows-x64"]
-checksum = "sha256:5da8117fdadc6ae0968a38daba3bb4aa26b10bee84285cbbb9f5ff85bf6d9703"
-url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.6/tombi-cli-1.12.6-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/937643591"
+checksum = "sha256:ffad50e16fd3e8fd69c128647e0c8de8964bdeed40a32d41ad5d84c7b5595652"
+url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.7/tombi-cli-1.12.7-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/tombi-toml/tombi/releases/assets/944968553"
 provenance = "github-attestations"
 
 [[tools.typos]]
