@@ -229,6 +229,9 @@ Include PR references in the generated changelog by exporting the environment va
 `GITHUB_TOKEN` with a GitHub PAT with permissions `Contents: Read`, `Metadata: Read`,
 and `Pull requests: Read`.
 
+Keep each changelog entry on a single line. The release workflow publishes the matching
+[CHANGELOG](CHANGELOG.md) section verbatim as the GitHub release description, where
+hard-wrapped lines become visible line breaks.
+
 Pushing the tag triggers the release workflow, which publishes to PyPI and then creates
-the GitHub release, using the matching [CHANGELOG](CHANGELOG.md) section as the release
-notes.
+the GitHub release, using that changelog section as the release notes.
