@@ -55,7 +55,7 @@ dev = [
   "types-backports==0.1.3",
   "types-colorama==0.4.15.20261216",
   "types-pygments==2.21.0.20261216",
-  "types-pyyaml==6.0.12.20261223",
+  "types-pyyaml==6.0.12.20261226",
 ]
 docs = [
   "markdown-exec==1.15.0",
