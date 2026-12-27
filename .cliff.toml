@@ -47,7 +47,7 @@ sort_commits = "oldest"
 commit_preprocessors = [
   # Link advisory IDs in `CVE:` and `GHSA:` trailers
   { pattern = '(?m)^CVE:\s*(CVE-\d{4}-\d{4,})\s*$', replace = "CVE: [${1}](https://www.cve.org/CVERecord?id=${1})" },
-  { pattern = '(?m)^GHSA:\s*(GHSA(-[0-9a-z]{4}){3})\s*$', replace = "GHSA: [${1}](https://github.com/advisories/${1})" },
+  { pattern = '(?m)^GHSA:\s*(GHSA(-[0-9a-z]{4}){3})\s*$', replace = "GHSA: [${1}](https://github.com/copier-org/copier/security/advisories/${1})" },
 ]
 commit_parsers = [
   { message = "^[Mm]erge ", skip = true },

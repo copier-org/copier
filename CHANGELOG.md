@@ -26,8 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Security
 
-- [GHSA-gphj-7pjm-g589](https://github.com/advisories/GHSA-gphj-7pjm-g589): Harden Git operations for untrusted templates.
-- [GHSA-6v92-69x2-366q](https://github.com/advisories/GHSA-6v92-69x2-366q): Disallow rendering `.git` metadata from templates.
+- [GHSA-gphj-7pjm-g589](https://github.com/copier-org/copier/security/advisories/GHSA-gphj-7pjm-g589): Harden Git operations for untrusted templates.
+- [GHSA-6v92-69x2-366q](https://github.com/copier-org/copier/security/advisories/GHSA-6v92-69x2-366q): Disallow rendering `.git` metadata from templates.
 
 ## v9.19.1 (2026-10-13)
 
