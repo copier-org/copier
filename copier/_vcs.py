@@ -585,7 +585,29 @@ def _clone_local(url: str, ref: str, location: str) -> None:
             git_wt("read-tree", "HEAD", retcode=None)
             # Stage additions, modifications, and deletions of the source's work
             # tree, honoring its ignore rules.
-            git_wt("add", "-A")
+            #
+            # Submodules are left out, because `git add` runs `git status` in them,
+            # which uses the config of the submodule's repository, and that may define
+            # commands (e.g. `filter.<name>.clean`). `git update-index` stages the
+            # commit that is checked out there without running a command.
+            submodules = [
+                entry.split("\t", 1)[1]
+                for entry in git_wt("ls-files", "--stage", "-z").split("\0")
+                if entry.startswith("160000 ")
+            ]
+            pathspecs = "".join(
+                [
+                    ":/\0",
+                    *(f":(exclude,top,literal){path}\0" for path in submodules),
+                ]
+            )
+            (git_wt["add"] << pathspecs)(
+                "-A", "--pathspec-from-file=-", "--pathspec-file-nul"
+            )
+            if submodules:
+                (git_wt["update-index"] << "".join(f"{path}\0" for path in submodules))(
+                    "--add", "--remove", "-z", "--stdin"
+                )
             # Commit only if the staged files differ from `HEAD`. This advances
             # the clone's `HEAD`, which `ref == "HEAD"` is then resolved to below.
             if not git_wt["diff", "--cached", "--quiet"] & TF:

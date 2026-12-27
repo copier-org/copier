@@ -665,10 +665,13 @@ def test_local_template_repo_config_is_not_executed(
     assert not sentinel.exists()
 
 
+@pytest.mark.parametrize("configure", [_fsmonitor, _clean_filter])
 def test_local_template_submodule_config_is_not_executed(
-    tmp_path_factory: pytest.TempPathFactory, gitconfig: GitConfig
+    tmp_path_factory: pytest.TempPathFactory,
+    gitconfig: GitConfig,
+    configure: Callable[[Path, Path], None],
 ) -> None:
-    """Copying a dirty template ignores `fsmonitor` config in its submodules."""
+    """Copying a dirty template ignores Git config in its submodules."""
     # Since Git 2.38.1 the file protocol is blocked for submodules by default.
     gitconfig.set({'protocol "file"': {"allow": "always"}})
     root, dst = map(tmp_path_factory.mktemp, ("root", "dst"))
@@ -676,6 +679,7 @@ def test_local_template_submodule_config_is_not_executed(
     sub, src = root / "sub", root / "src"
     build_file_tree(
         {
+            sub / ".gitattributes": "* filter=pwn",
             sub / "file.txt": "sub",
             src / "README.md": "hello",
         }
@@ -685,9 +689,11 @@ def test_local_template_submodule_config_is_not_executed(
     with local.cwd(src):
         git("submodule", "add", sub.as_posix(), "sub")
         git("commit", "-m", "add submodule")
-    _fsmonitor(src / "sub", sentinel)
-    # Make the template dirty to include the dirty changes.
+    configure(src / "sub", sentinel)
+    # Make the template dirty to include the dirty changes, and make Git re-read
+    # the submodule's files.
     (src / "README.md").write_text("dirty")
+    _touch_all(src / "sub")
 
     with pytest.warns(DirtyLocalWarning):
         run_copy(str(src), dst, vcs_ref="HEAD")
@@ -695,6 +701,38 @@ def test_local_template_submodule_config_is_not_executed(
     assert (dst / "README.md").read_text() == "dirty"
     assert (dst / "sub" / "file.txt").read_text() == "sub"
     assert not sentinel.exists()
+
+
+def test_local_dirty_clone_uses_checked_out_submodule_commit(
+    tmp_path_factory: pytest.TempPathFactory, gitconfig: GitConfig
+) -> None:
+    """Copying a dirty template includes the submodule commit checked out in it."""
+    gitconfig.set({'protocol "file"': {"allow": "always"}})
+    root, dst = map(tmp_path_factory.mktemp, ("root", "dst"))
+    sub, src = root / "sub", root / "src"
+    build_file_tree(
+        {
+            sub / "file.txt": "old",
+            src / "README.md": "hello",
+        }
+    )
+    git_save(sub)
+    git_save(src)
+    with local.cwd(src):
+        git("submodule", "add", sub.as_posix(), "sub")
+        git("commit", "-m", "add submodule")
+    with local.cwd(sub):
+        Path("file.txt").write_text("new")
+        git("add", "file.txt")
+        git("commit", "-m", "advance submodule")
+    with local.cwd(src / "sub"):
+        git("fetch")
+        git("checkout", "FETCH_HEAD")
+
+    with pytest.warns(DirtyLocalWarning):
+        run_copy(str(src), dst, vcs_ref="HEAD")
+
+    assert (dst / "sub" / "file.txt").read_text() == "new"
 
 
 @pytest.mark.skipif(
