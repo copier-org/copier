@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/) versioning.
 
+## [9.19.3](https://github.com/copier-org/copier/releases/tag/v9.19.3) - 2026-12-27
+
+### Fixed
+
+- Remove symlinks deleted in the new template version ([#3015](https://github.com/copier-org/copier/pull/3015)).
+
+### Security
+
+- [GHSA-9chr-p9rw-f6j4](https://github.com/copier-org/copier/security/advisories/GHSA-9chr-p9rw-f6j4): Avoid running submodule filters when staging dirty local templates.
+
 ## [9.19.2](https://github.com/copier-org/copier/releases/tag/v9.19.2) - 2026-12-22
 
 ### Changed
