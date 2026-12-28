@@ -1,0 +1,4 @@
+exclude = [
+  # Stack Overflow rejects automated requests with 403 Forbidden.
+  "https://stackoverflow.com/q/35942754",
+]

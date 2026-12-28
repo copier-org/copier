@@ -93,5 +93,13 @@ hooks = [
         "tests/demo*",
       ]
     },
+  },
+  {
+    id = "lychee",
+    name = "lychee",
+    entry = "lychee --no-progress",
+    language = "system",
+    types = ["markdown"],
+    require_serial = true,
   }
 ]
