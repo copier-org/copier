@@ -59,9 +59,8 @@ dev = [
 ]
 docs = [
   "markdown-exec==1.15.0",
-  "mkdocs-material==9.8.3",
-  "mkdocs-redirects==1.2.3",
   "mkdocstrings[python]==1.0.8",
+  "zensical==0.1.8",
 ]
 
 [build-system]
@@ -118,16 +117,12 @@ warn_return_any = false
 module = ["tests.test_cli", "tests.test_prompt"]
 disable_error_code = ["no-untyped-def"]
 
-[[tool.mypy.overrides]]
-module = "mkdocs_hooks"
-disable_error_code = ["import-not-found"]
-
 [tool.poe.tasks.coverage]
 cmd = "pytest --cov-report html --cov copier copier tests"
 help = "generate an HTML report of the coverage"
 
 [tool.poe.tasks.docs]
-cmd = "mkdocs serve"
+cmd = "zensical serve"
 help = "start local docs server"
 
 [tool.poe.tasks.test]
