@@ -129,10 +129,6 @@ help = "start local docs server"
 cmd = "pytest --color=yes"
 help = "run tests"
 
-[tool.poe.tasks.types]
-cmd = "mypy"
-help = "run the type (mypy) checker on the codebase"
-
 [tool.pytest]
 addopts = ["-n", "auto", "-ra"]
 markers = ["impure: needs network or is not 100% reproducible"]
