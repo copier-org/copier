@@ -121,10 +121,6 @@ disable_error_code = ["no-untyped-def"]
 cmd = "pytest --cov-report html --cov copier copier tests"
 help = "generate an HTML report of the coverage"
 
-[tool.poe.tasks.docs]
-cmd = "zensical serve"
-help = "start local docs server"
-
 [tool.poe.tasks.test]
 cmd = "pytest --color=yes"
 help = "run tests"

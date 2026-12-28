@@ -14,7 +14,7 @@ vscode:
     - tombi-toml.tombi
 
 ports:
-  # Zensical local server; start it with `poe docs`
+  # Zensical local server; start it with `mise run docs`
   - port: 8000
     onOpen: notify
 

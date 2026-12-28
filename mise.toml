@@ -30,6 +30,10 @@ GIT_CLIFF_OFFLINE = "{% if get_env(name='GITHUB_TOKEN', default='') == '' %}true
 [tasks.changelog.tools]
 git-cliff = "2.14.2"
 
+[tasks.docs]
+description = "Start local docs server"
+run = "uv run --no-sync zensical serve"
+
 [tasks.test]
 description = "Run tests"
 run = "uv run --no-sync poe test"
