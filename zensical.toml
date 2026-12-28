@@ -5,7 +5,6 @@ site_url = "https://copier.readthedocs.io/"
 repo_url = "https://github.com/copier-org/copier"
 repo_name = "copier-org/copier"
 watch = ["copier"]
-extra_css = ["css/mkdocstrings.css"]
 
 nav = [
   { "Overview" = "index.md" },
@@ -22,7 +21,7 @@ nav = [
 ]
 
 [project.theme]
-variant = "classic"
+variant = "modern"
 features = [
   "content.code.annotate",
   "navigation.top",
