@@ -36,7 +36,11 @@ run = "uv run --no-sync zensical serve"
 
 [tasks.test]
 description = "Run tests"
-run = "uv run --no-sync poe test"
+usage = '''
+flag "--spawn-timeout <timeout>" help="Timeout for spawning pexpect"
+arg "[files]" var=#true help="Test files to run"
+'''
+run = "uv run --no-sync pytest{% if usage.spawn_timeout %} --spawn-timeout {{ usage.spawn_timeout }}{% endif %}{% for file in usage.files %} {{ file | quote }}{% endfor %}"
 
 [tasks.test.env]
 GIT_AUTHOR_EMAIL = "copier@example.com"

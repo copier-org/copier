@@ -117,10 +117,6 @@ warn_return_any = false
 module = ["tests.test_cli", "tests.test_prompt"]
 disable_error_code = ["no-untyped-def"]
 
-[tool.poe.tasks.test]
-cmd = "pytest --color=yes"
-help = "run tests"
-
 [tool.pytest]
 addopts = ["-n", "auto", "-ra"]
 markers = ["impure: needs network or is not 100% reproducible"]
