@@ -117,10 +117,6 @@ warn_return_any = false
 module = ["tests.test_cli", "tests.test_prompt"]
 disable_error_code = ["no-untyped-def"]
 
-[tool.poe.tasks.coverage]
-cmd = "pytest --cov-report html --cov copier copier tests"
-help = "generate an HTML report of the coverage"
-
 [tool.poe.tasks.test]
 cmd = "pytest --color=yes"
 help = "run tests"
