@@ -64,7 +64,9 @@ pymdownx.superfences.custom_fences = [
 toc.permalink = true
 
 [project.plugins.autorefs]
+
 [project.plugins.search]
+
 [project.plugins.markdown-exec]
 
 [project.plugins.mkdocstrings.handlers.python]
