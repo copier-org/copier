@@ -6,6 +6,7 @@ lockfile = true
 biome = "2.6.12"
 difftastic = "0.72.0"
 editorconfig-checker = "4.1.0"
+lychee = "0.24.2"
 prek = "0.6.2"
 rumdl = "v0.4.4"
 tombi = "1.12.6"
