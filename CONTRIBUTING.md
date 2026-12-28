@@ -113,7 +113,7 @@ Ready to contribute? Here's how to set up the project for local development.
     prek run -a
     ```
 
-    `mise run test` sets up the same environment as CI; `uv run poe test` works too.
+    `mise run test` sets up the same environment as CI.
 
     !!! note
 
@@ -123,7 +123,7 @@ Ready to contribute? Here's how to set up the project for local development.
         timeout (`0`). Either add it as an argument in your command:
 
         ```shell
-        uv run poe test --spawn-timeout 0
+        mise run test --spawn-timeout 0
         ```
 
         Or modify pytest arguments in VS Code workspace settings:
@@ -199,7 +199,7 @@ possible and practical.
 To run a subset of tests:
 
 ```shell
-uv run poe test tests/the-tests-file.py
+mise run test tests/the-tests-file.py
 ```
 
 ## How to create a new release
