@@ -6,8 +6,8 @@
     {
       "label": "local docs server",
       "type": "process",
-      "command": "uv",
-      "args": ["run", "poe", "docs"],
+      "command": "mise",
+      "args": ["run", "docs"],
       "problemMatcher": []
     }
   ]
