@@ -46,7 +46,6 @@ dev = [
   "inline-snapshot==0.38.0",
   "mypy==2.5.0",
   "pexpect==4.9.0",
-  "poethepoet==0.49.0",
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
   "pytest-gitconfig==0.9.0",
