@@ -24,7 +24,7 @@ from plumbum.commands.processes import ProcessExecutionError
 from plumbum.machines import local
 from pydantic.dataclasses import dataclass
 
-from ._tools import copier_version, handle_remove_readonly
+from ._tools import copier_version, handle_remove_readonly, split_nul
 from ._types import AnyByStrDict, VCSTypes
 from ._vcs import (
     CLONE_PREFIX,
@@ -35,6 +35,7 @@ from ._vcs import (
     is_git_available,
 )
 from .errors import (
+    ForbiddenPathError,
     InvalidConfigFileError,
     MultipleConfigFilesError,
     OldTemplateWarning,
@@ -87,30 +88,44 @@ def load_template_config(conf_path: Path, quiet: bool = False) -> AnyByStrDict:
 
     Raises:
         InvalidConfigFileError: When the file is formatted badly.
+        ForbiddenPathError: When the included YAML file is outside the template
+            directory.
     """
 
-    class _Loader(yaml.FullLoader):
+    class _Loader(yaml.SafeLoader):
         """Intermediate class to avoid monkey-patching main loader."""
 
     def _include(loader: yaml.Loader, node: yaml.Node) -> Any:
         if not isinstance(node, yaml.ScalarNode):
-            raise ValueError(f"Unsupported YAML node: {node!r}")
-        include_file = str(loader.construct_scalar(node))
-        if PurePosixPath(include_file).is_absolute():
+            raise TypeError(f"Unsupported YAML node: {node!r}")
+        include_pattern = str(loader.construct_scalar(node))
+        if PurePosixPath(include_pattern).is_absolute():
             raise ValueError("YAML include file path must be a relative path")
-        return [
-            lflatten(
-                filter(None, yaml.load_all(path.read_bytes(), Loader=type(loader)))
+        data: list[Any] = []
+        template_root = conf_path.parent.resolve()
+        for include_file in template_root.glob(include_pattern):
+            include_file = include_file.resolve()
+            if not include_file.is_relative_to(template_root):
+                raise ForbiddenPathError(
+                    path=include_file,
+                    hint="YAML include file path must be inside the template directory",
+                )
+            data.extend(
+                lflatten(
+                    filter(
+                        None,
+                        yaml.load_all(include_file.read_bytes(), Loader=type(loader)),
+                    )
+                )
             )
-            for path in conf_path.parent.glob(include_file)
-        ]
+        return data
 
     _Loader.add_constructor("!include", _include)
 
     with conf_path.open("rb") as f:
         try:
             flattened_result = lflatten(filter(None, yaml.load_all(f, Loader=_Loader)))
-        except yaml.parser.ParserError as e:
+        except yaml.YAMLError as e:
             raise InvalidConfigFileError(conf_path, quiet) from e
 
     merged_options = defaultdict(list)
@@ -258,7 +273,7 @@ class Template:
         conf_paths = [
             p
             for p in self.local_abspath.glob("copier.*")
-            if p.is_file() and re.match(r"\.ya?ml", p.suffix, re.I)
+            if p.is_file() and re.match(r"\.ya?ml", p.suffix, re.IGNORECASE)
         ]
         if len(conf_paths) > 1:
             raise MultipleConfigFilesError(conf_paths)
@@ -282,15 +297,14 @@ class Template:
     def commit(self) -> str | None:
         """If the template is VCS-tracked, get its commit description."""
         if self.vcs == "git":
-            with local.cwd(self.local_abspath):
-                return get_git()("describe", "--tags", "--always").strip()
+            return get_git(self.local_abspath)("describe", "--tags", "--always").strip()
         return None
 
     @cached_property
     def commit_hash(self) -> str | None:
         """If the template is VCS-tracked, get its commit full hash."""
         if self.vcs == "git":
-            return get_git()("-C", self.local_abspath, "rev-parse", "HEAD").strip()
+            return get_git(self.local_abspath)("rev-parse", "HEAD").strip()
         return None
 
     @cached_property
@@ -607,11 +621,11 @@ class Template:
             # TODO: simplify with ``--format`` once the minimum git
             # version is raised to 2.38+ (--format cannot be combined
             # with --stage; see git-ls-files(1)).
-            raw = git("ls-files", "--stage").strip()
+            raw = git("ls-files", "-z", "--stage")
         except (OSError, ProcessExecutionError):
             return {}
         modes: dict[PurePosixPath, int] = {}
-        for line in raw.splitlines():
+        for line in split_nul(raw):
             # Format: "<mode> <sha> <stage>\t<path>"
             if "\t" not in line:
                 continue
@@ -640,17 +654,26 @@ class Template:
                 # Leverage dunamai by default; usually it gets best results.
                 # `dunamai.Version.from_git` needs `Pattern.DefaultUnprefixed`
                 # to be PEP440 compliant on version reading
+                version = dunamai.Version.from_git(
+                    pattern=dunamai.Pattern.DefaultUnprefixed
+                )
+                distance, commit = version.distance, version.commit
+                # Dunamai folds the commit distance into the version number
+                # (e.g. `.dev<N + distance>`), which doesn't preserve the order
+                # of tags. Serialize the tag only and keep the distance in the
+                # local version label, which sorts right after the tag's version
+                # and before any later tag's.
+                version.distance = 0
+                tag_version = version.serialize(style=dunamai.Style.Pep440)
                 return Version(
-                    dunamai.Version.from_git(
-                        pattern=dunamai.Pattern.DefaultUnprefixed
-                    ).serialize(style=dunamai.Style.Pep440)
+                    f"{tag_version}+{distance}.g{commit}" if distance else tag_version
                 )
         except ValueError:
             # A fully descriptive commit can be easily detected converted into a
             # PEP440 version, because it has the format "<tag>-<count>-g<hash>"
             if re.match(r"^.+-\d+-g\w+$", self.commit):
                 base, count, git_hash = self.commit.rsplit("-", 2)
-                return Version(f"{base}.post{count}+{git_hash}")
+                return Version(f"{base}+{count}.{git_hash}")
         # If we get here, the commit string is a tag
         try:
             return Version(self.commit)

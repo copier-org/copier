@@ -2,14 +2,16 @@ from pathlib import Path
 from shutil import copy2, copytree
 
 import pytest
+from packaging.version import Version
 from plumbum import local
 from pytest_gitconfig.plugin import GitConfig
 
 import copier
 from copier._main import run_copy, run_update
+from copier._vcs import get_git_version
 from copier.errors import DirtyLocalWarning, UserMessageError
 
-from .helpers import DATA, PROJECT_TEMPLATE, build_file_tree, git
+from .helpers import DATA, PROJECT_TEMPLATE, build_file_tree, git, git_save
 
 
 def test_copy(tmp_path_factory: pytest.TempPathFactory) -> None:
@@ -91,6 +93,48 @@ def test_copy_dirty_head(tmp_path_factory: pytest.TempPathFactory) -> None:
         copier.run_copy(str(src), dst, vcs_ref="HEAD")
     assert (dst / "tracked").exists()
     assert (dst / "untracked").exists()
+
+
+@pytest.mark.parametrize(
+    "global_excludes",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                get_git_version() < Version("2.32"),
+                reason="`GIT_CONFIG_GLOBAL` requires Git 2.32+",
+            ),
+        ),
+    ],
+)
+def test_copy_dirty_head_respects_ignore_rules(
+    tmp_path_factory: pytest.TempPathFactory,
+    gitconfig: GitConfig,
+    global_excludes: bool,
+) -> None:
+    src, dst, home = map(tmp_path_factory.mktemp, ("src", "dst", "home"))
+    build_file_tree(
+        {
+            src / ".gitignore": "" if global_excludes else "ignored",
+            src / "tracked": "",
+            home / "excludes": "ignored",
+        }
+    )
+    if global_excludes:
+        gitconfig.set({"core.excludesFile": (home / "excludes").as_posix()})
+    git_save(src)
+    build_file_tree(
+        {
+            src / "ignored": "",
+            src / "untracked": "",
+        }
+    )
+
+    with pytest.warns(DirtyLocalWarning):
+        copier.run_copy(str(src), dst, vcs_ref="HEAD")
+    assert (dst / "untracked").exists()
+    assert not (dst / "ignored").exists()
 
 
 def test_copy_dirty_head_with_gpg(

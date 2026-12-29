@@ -1,11 +1,14 @@
+import gc
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 import pytest
+from jinja2.exceptions import UndefinedError
 from plumbum import local
 
 import copier
@@ -191,3 +194,31 @@ def test_cleanup_on_interrupt_during_git_clone(
         copier.run_copy(str(src), dst)
 
     assert list(tmp.glob("**/*")) == []
+
+
+def test_cleanup_does_not_mask_render_error(tmp_path: Path) -> None:
+    """Copier reports the render error, not a failure from its own cleanup."""
+    src = tmp_path / "src"
+    dst = tmp_path / "new_folder"
+    build_file_tree({src / "template.txt.jinja": "{{ not_a_question.value }}"})
+
+    # The template's only file fails, so `dst` is never created and cleanup has
+    # nothing to remove.
+    with pytest.raises(UndefinedError, match="'not_a_question' is undefined"):
+        copier.run_copy(str(src), dst, quiet=True)
+
+    assert not dst.exists()
+
+
+def test_render_error_leaves_no_directory_open(tmp_path: Path) -> None:
+    """A render that fails partway through the template closes its directory scans."""
+    src = tmp_path / "src"
+    build_file_tree({src / "a.txt.jinja": "{{ not_a_question.value }}"})
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(UndefinedError):
+            copier.run_copy(str(src), tmp_path / "dst", quiet=True)
+        gc.collect()
+
+    assert not [w for w in caught if issubclass(w.category, ResourceWarning)]

@@ -10,13 +10,15 @@ from typing import Literal
 import pexpect
 import pytest
 from inline_snapshot import snapshot
+from packaging.version import Version
 from plumbum import local
 
 from copier._cli import CopierApp
 from copier._main import Worker, run_copy, run_update
-from copier._tools import normalize_git_path
+from copier._tools import split_nul
 from copier._types import VcsRef
 from copier._user_data import load_answersfile_data
+from copier._vcs import get_git_version
 from copier.errors import UserMessageError
 
 from .helpers import (
@@ -302,6 +304,13 @@ def test_updatediff(tmp_path_factory: pytest.TempPathFactory) -> None:
         )
 
 
+@pytest.mark.xfail(
+    get_git_version() >= Version("2.55.0"),
+    reason=(
+        "Git v2.55.0+ no longer supports `--inter-hunk-context=-1` "
+        "(https://github.com/copier-org/copier/issues/2759)"
+    ),
+)
 # This fails on Windows because there's some problem while detecting
 # the diff. It seems like an older Git version were being used, while
 # that's not the case...
@@ -309,10 +318,8 @@ def test_updatediff(tmp_path_factory: pytest.TempPathFactory) -> None:
 @pytest.mark.xfail(
     condition=platform.system() == "Windows", reason="Git broken on Windows?"
 )
-@pytest.mark.impure
 def test_commit_hooks_respected(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Commit hooks are taken into account when producing the update diff."""
-    # Prepare source template v1
     src, dst1, dst2 = map(tmp_path_factory.mktemp, ("src", "dst1", "dst2"))
     with local.cwd(src):
         build_file_tree(
@@ -323,9 +330,26 @@ def test_commit_hooks_respected(tmp_path_factory: pytest.TempPathFactory) -> Non
                     _templates_suffix: {SUFFIX_TMPL}
                     _tasks:
                         - git init
-                        - pre-commit install -t pre-commit -t commit-msg
-                        - pre-commit run -a || true
+                        - chmod +x .githooks/pre-commit
+                        - git config core.hooksPath .githooks
+                        - .githooks/pre-commit || true
                     what: grog
+                    """
+                ),
+                # Minimal pre-commit hook that reformats `life.yml` and fails the
+                # commit when it changed the file, like formatters run by
+                # pre-commit frameworks do
+                ".githooks/pre-commit": (
+                    r"""\
+                    #!/bin/sh
+                    git ls-files --error-unmatch life.yml > /dev/null 2>&1 || exit 0
+                    sed 's/^\(Line [0-9.]*\):[[:space:]]*/\1: /' life.yml > life.yml.fmt
+                    if cmp -s life.yml life.yml.fmt; then
+                        rm life.yml.fmt
+                    else
+                        mv life.yml.fmt life.yml
+                        exit 1
+                    fi
                     """
                 ),
                 "[[ _copier_conf.answers_file ]].tmpl": (
@@ -333,28 +357,8 @@ def test_commit_hooks_respected(tmp_path_factory: pytest.TempPathFactory) -> Non
                     [[ _copier_answers|to_nice_yaml ]]
                     """
                 ),
-                ".pre-commit-config.yaml": (
-                    r"""
-                    repos:
-                    -   repo: https://github.com/pre-commit/mirrors-prettier
-                        rev: v2.0.4
-                        hooks:
-                        -   id: prettier
-                    -   repo: https://github.com/commitizen-tools/commitizen
-                        rev: v3.12.0
-                        hooks:
-                        -   id: commitizen
-                    -   repo: local
-                        hooks:
-                        -   id: forbidden-files
-                            name: forbidden files
-                            entry: found forbidden files; remove them
-                            language: fail
-                            files: "\\.rej$"
-                    """
-                ),
                 "life.yml.tmpl": (
-                    """
+                    """\
                     # Following code should be reformatted by pre-commit after copying
                     Line 1:      hello
                     Line 2:      [[ what ]]
@@ -576,6 +580,103 @@ def test_update_from_tagged_to_head(tmp_path_factory: pytest.TempPathFactory) ->
     run_update(dst, vcs_ref="HEAD", defaults=True, overwrite=True)
     assert example.read_text() == "2"
     assert load_answersfile_data(dst)["_commit"] == f"v1-1-g{sha}"
+
+
+@pytest.mark.parametrize(
+    ("old_tag", "next_tag"),
+    [
+        ("1.0.0.dev1", "1.0.0.dev2"),
+        ("1.0.0a1", "1.0.0a2"),
+        ("1.0.0", "1.0.1"),
+        ("1.0.0.post1", "1.0.0.post2"),
+    ],
+)
+def test_update_between_untagged_commits_around_new_tag(
+    tmp_path_factory: pytest.TempPathFactory, old_tag: str, next_tag: str
+) -> None:
+    """Updating to a descendant commit is never a downgrade.
+
+    The old commit is several commits past `old_tag`, while the new commit is
+    only one commit past `next_tag`, which was created after the old commit.
+    """
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "message.txt": "original",
+        }
+    )
+    git_save(src, tag=old_tag)
+    # The old commit is farther past its tag than the new commit will be
+    # past the next tag; commit distance must not outweigh tag order.
+    for _ in range(3):
+        git_save(src, allow_empty=True)
+    old_sha = git("-C", str(src), "rev-parse", "HEAD").strip()
+
+    run_copy(str(src), dst, vcs_ref=old_sha)
+    git_save(dst)
+
+    git_save(src, tag=next_tag, allow_empty=True)
+    # The new commit is only 1 commit past the new tag.
+    build_file_tree({src / "message.txt": "updated"})
+    git_save(src)
+    new_sha = git("-C", str(src), "rev-parse", "HEAD").strip()
+
+    run_update(dst, vcs_ref=new_sha, overwrite=True)
+    assert (dst / "message.txt").read_text() == "updated"
+
+
+def test_update_from_post_release_tag_to_descendant_commit(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """A commit after a post-release tag is newer than that tag."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / "message.txt": "original",
+        }
+    )
+    git_save(src, tag="1.0.0.post1")
+
+    run_copy(str(src), dst, vcs_ref="1.0.0.post1")
+    git_save(dst)
+
+    build_file_tree({src / "message.txt": "updated"})
+    git_save(src)
+    for _ in range(2):
+        git_save(src, allow_empty=True)
+    new_sha = git("-C", src, "rev-parse", "HEAD").strip()
+
+    run_update(dst, vcs_ref=new_sha, overwrite=True)
+    assert (dst / "message.txt").read_text() == "updated"
+
+
+def test_update_to_older_commit_is_a_downgrade(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            )
+        }
+    )
+    git_save(src, tag="1.0.0.dev1")
+    git_save(src, tag="1.0.0.dev2", allow_empty=True)
+    git_save(src, allow_empty=True)
+    newer_sha = git("-C", str(src), "rev-parse", "HEAD").strip()
+
+    run_copy(str(src), dst, vcs_ref=newer_sha)
+    git_save(dst)
+
+    with pytest.raises(UserMessageError, match="Downgrades are not supported"):
+        run_update(dst, vcs_ref="1.0.0.dev1", overwrite=True, unsafe=True)
 
 
 @pytest.mark.parametrize("subproject_path", [Path(), Path("subproject")])
@@ -1373,11 +1474,8 @@ def test_conflicted_files_are_marked_unmerged(
     assert not (dst / f"{filename}.rej").exists()
 
     with local.cwd(dst):
-        lines = git("status", "--porcelain=v1").strip().splitlines()
-        assert any(
-            line.startswith("UU") and normalize_git_path(line[3:]) == filename
-            for line in lines
-        )
+        lines = split_nul(git("status", "-z", "--porcelain=v1"))
+        assert any(line.startswith("UU") and line[3:] == filename for line in lines)
 
 
 def test_3way_merged_files_without_conflicts_are_not_marked_unmerged(
@@ -1439,11 +1537,8 @@ def test_3way_merged_files_without_conflicts_are_not_marked_unmerged(
     assert not (dst / f"{filename}.rej").exists()
 
     with local.cwd(dst):
-        lines = git("status", "--porcelain=v1").strip().splitlines()
-        assert not any(
-            line.startswith("UU") and normalize_git_path(line[3:]) == filename
-            for line in lines
-        )
+        lines = split_nul(git("status", "-z", "--porcelain=v1"))
+        assert not any(line.startswith("UU") and line[3:] == filename for line in lines)
 
 
 def test_update_with_new_file_in_template_and_project(
@@ -1516,6 +1611,76 @@ def test_update_with_new_file_in_template_and_project(
                 - ./deploy.sh
         =======
                 - ./test.sh --slow
+        >>>>>>> after updating
+        """
+    )
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "m4â4ñ4a",
+        pytest.param(
+            'qu"otes',
+            marks=pytest.mark.skipif(
+                platform.system() == "Windows",
+                reason="Double quotes are not supported in file names on Windows.",
+            ),
+        ),
+        pytest.param(
+            "tab\there",
+            marks=pytest.mark.skipif(
+                platform.system() == "Windows",
+                reason="Control characters are not supported in file names on Windows.",
+            ),
+        ),
+        pytest.param(
+            "line\nbreak",
+            marks=pytest.mark.skipif(
+                platform.system() == "Windows",
+                reason="Control characters are not supported in file names on Windows.",
+            ),
+        ),
+    ],
+)
+def test_update_with_new_file_in_template_and_project_with_special_characters(
+    tmp_path_factory: pytest.TempPathFactory, filename: str
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_yaml }}"
+                ),
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst)
+
+    with local.cwd(dst):
+        git_init("v1")
+        Path(filename).write_text("project\n")
+        git("add", ".")
+        git("commit", "-m", "v2")
+
+    with local.cwd(src):
+        Path(filename).write_text("template\n")
+        git("add", ".")
+        git("commit", "-m", "v2")
+        git("tag", "v2")
+
+    run_update(dst_path=dst, overwrite=True, conflict="inline")
+    assert load_answersfile_data(dst).get("_commit") == "v2"
+    assert (dst / filename).read_text() == dedent(
+        """\
+        <<<<<<< before updating
+        project
+        =======
+        template
         >>>>>>> after updating
         """
     )
@@ -1943,6 +2108,41 @@ def test_gitignore_file_unignored(
     assert load_answersfile_data(dst).get("_commit") == "v3"
 
 
+def test_update_keeps_template_generated_gitignored_file(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    build_file_tree(
+        {
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_yaml }}"
+            ),
+            src / ".env.jinja": "VERSION=v1",
+        }
+    )
+    with local.cwd(src):
+        git_init("v1")
+        git("tag", "v1")
+
+    build_file_tree({src / ".env.jinja": "VERSION=v2"})
+    with local.cwd(src):
+        git("commit", "-am2")
+        git("tag", "v2")
+
+    run_copy(str(src), dst, vcs_ref="v1")
+    assert (dst / ".env").read_text() == "VERSION=v1"
+    with local.cwd(dst):
+        Path(".gitignore").write_text(".env\n")
+        git("init")
+        git("add", ".")
+        assert ".env" not in git("ls-files", "--", ".env").splitlines()
+        git("commit", "-m1")
+
+    run_update(dst, overwrite=True)
+    assert (dst / ".env").read_text() == "VERSION=v2"
+
+
 def test_update_with_answers_with_umlaut(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
@@ -2184,6 +2384,105 @@ def test_exclude_added_in_new_version(tmp_path_factory: pytest.TempPathFactory) 
     run_update(str(dst), overwrite=True)
     assert copy_only.read_text() == "foo"
     assert copy_and_update.read_text() == "bar"
+
+
+@pytest.mark.parametrize("subproject_path", [Path(), Path("subproject")])
+@pytest.mark.parametrize("skip_answered", [False, True])
+@pytest.mark.parametrize("deleted_file", ["other.txt", "app/keep.txt"])
+def test_templated_skip_with_deleted_files(
+    tmp_path_factory: pytest.TempPathFactory,
+    subproject_path: Path,
+    skip_answered: bool,
+    deleted_file: str,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    dst_subproject = dst / subproject_path
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "copier.yml": """\
+                    directory: default-directory
+                    _skip_if_exists:
+                        - "{{ directory }}/keep.txt"
+                """,
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "{{ directory }}/keep.txt": "template v1",
+                "other.txt": "other v1",
+            }
+        )
+        git_save(tag="v1")
+        build_file_tree(
+            {"{{ directory }}/keep.txt": "template v2", "other.txt": "other v2"}
+        )
+        git_save(tag="v2")
+
+    run_copy(
+        str(src),
+        dst_subproject,
+        data={"directory": "app"},
+        defaults=True,
+        vcs_ref="v1",
+    )
+    keep = dst_subproject / "app" / "keep.txt"
+    keep.write_text("user content")
+    (dst_subproject / deleted_file).unlink()
+    git_save(dst)
+
+    run_update(
+        dst_subproject, defaults=True, overwrite=True, skip_answered=skip_answered
+    )
+
+    assert keep.read_text() == (
+        "template v2" if deleted_file == "app/keep.txt" else "user content"
+    )
+    assert (dst_subproject / "other.txt").exists() == (deleted_file != "other.txt")
+    assert load_answersfile_data(dst_subproject)["directory"] == "app"
+
+
+@pytest.mark.parametrize("skip_answered", [False, True])
+def test_templated_skip_uses_updated_answers(
+    tmp_path_factory: pytest.TempPathFactory, skip_answered: bool
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "copier.yml": """\
+                    kept_file: first.txt
+                    _skip_if_exists:
+                        - "{{ kept_file }}"
+                """,
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "first.txt": "template v1",
+                "second.txt": "template v1",
+                "other.txt": "other",
+            }
+        )
+        git_save(tag="v1")
+        build_file_tree({"first.txt": "template v2", "second.txt": "template v2"})
+        git_save(tag="v2")
+
+    run_copy(str(src), dst, defaults=True, vcs_ref="v1")
+    (dst / "second.txt").write_text("user content")
+    (dst / "other.txt").unlink()
+    git_save(dst)
+
+    run_update(
+        dst,
+        data={"kept_file": "second.txt"},
+        defaults=True,
+        overwrite=True,
+        skip_answered=skip_answered,
+    )
+
+    assert (dst / "first.txt").read_text() == "template v2"
+    assert (dst / "second.txt").read_text() == "user content"
+    assert not (dst / "other.txt").exists()
+    assert load_answersfile_data(dst)["kept_file"] == "second.txt"
 
 
 def test_skip_if_exists_templated(tmp_path_factory: pytest.TempPathFactory) -> None:
@@ -2584,3 +2883,160 @@ index f163f4b,d20125d..0000000
 ++>>>>>>> after updating
 """)
         # editorconfig-checker-enable
+
+
+@pytest.mark.skipif(
+    get_git_version() < Version("2.29.0"),
+    reason="Git v2.29.0+ is required for SHA-256 repositories",
+)
+def test_update_sha256_repository(tmp_path_factory: pytest.TempPathFactory) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "v1",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        git("init", "--object-format=sha256")
+        git("add", ".")
+        git("commit", "-m", "v1")
+
+    with local.cwd(src):
+        build_file_tree({"README.md": "v2"})
+        git_save(message="v2", tag="v2")
+
+    run_update(dst, defaults=True, overwrite=True)
+
+    assert (dst / "README.md").read_text() == "v2"
+    assert load_answersfile_data(dst).get("_commit") == "v2"
+
+
+@pytest.mark.skipif(
+    get_git_version() < Version("2.29.0"),
+    reason="Git v2.29.0+ is required for SHA-256 repositories",
+)
+def test_update_sha256_repository_inline_conflict(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "line 1\n",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        git("init", "--object-format=sha256")
+        Path("README.md").write_text("line 1 changed by project\n")
+        git("add", ".")
+        git("commit", "-m", "v1")
+
+    with local.cwd(src):
+        build_file_tree({"README.md": "line 1 changed by template\n"})
+        git_save(message="v2", tag="v2")
+
+    run_update(dst, defaults=True, overwrite=True, conflict="inline")
+
+    assert (dst / "README.md").read_text() == dedent(
+        """\
+        <<<<<<< before updating
+        line 1 changed by project
+        =======
+        line 1 changed by template
+        >>>>>>> after updating
+        """
+    )
+    assert load_answersfile_data(dst).get("_commit") == "v2"
+    with local.cwd(dst):
+        stage_entries = split_nul(git("ls-files", "-z", "--stage", "--", "README.md"))
+        stages = []
+        for entry in stage_entries:
+            meta, path = entry.split("\t", 1)
+            _, oid, stage = meta.split()
+            assert path == "README.md"
+            assert len(oid) == 64
+            stages.append(stage)
+        assert stages == ["1", "2", "3"]
+        assert "UU README.md" in split_nul(git("status", "-z", "--porcelain"))
+
+
+def test_update_unreadable_git_repository(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "v1",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        git_init("v1")
+        # Like a SHA-256 repository read by a Git older than v2.29.0.
+        git("config", "core.repositoryformatversion", "1")
+        git("config", "extensions.copiertest", "true")
+
+    with pytest.raises(UserMessageError, match="copiertest"):
+        run_update(dst, defaults=True, overwrite=True)
+
+
+def test_update_fails_when_git_cannot_apply_project_changes(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+
+    with local.cwd(src):
+        build_file_tree(
+            {
+                "{{ _copier_conf.answers_file }}.jinja": (
+                    "{{ _copier_answers|to_nice_yaml }}"
+                ),
+                "README.md": "v1\n",
+            }
+        )
+        git_init("v1")
+        git("tag", "v1")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True)
+
+    with local.cwd(dst):
+        Path("README.md").write_text("changed by project\n")
+        git_init("v1")
+        # Makes `git apply` abort before it reads the patch, like a patch that
+        # is too large does, without needing a ~1 GiB fixture.
+        git("config", "apply.whitespace", "not-a-valid-option")
+
+    with local.cwd(src):
+        build_file_tree({"README.md": "v2\n"})
+        git_save(message="v2", tag="v2")
+
+    with pytest.raises(UserMessageError, match="not-a-valid-option"):
+        run_update(dst, defaults=True, overwrite=True)

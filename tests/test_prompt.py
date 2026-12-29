@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import platform
 import subprocess
 import sys
@@ -383,6 +384,7 @@ def test_update_with_new_field_in_new_version_skip_answered(
     (
         (True, True),
         (False, False),
+        # spellchecker:ignore-next-line
         ("trUe", True),
         ("faLse", False),
         ("Yes", True),
@@ -403,7 +405,7 @@ def test_update_with_new_field_in_new_version_skip_answered(
 def test_when(
     tmp_path_factory: pytest.TempPathFactory,
     spawn: Spawn,
-    question_1: str | int | float | bool,
+    question_1: str | float | bool,
     question_2_when: bool | str,
     asks: bool,
 ) -> None:
@@ -565,6 +567,44 @@ def test_qmark_default(tmp_path_factory: pytest.TempPathFactory, spawn: Spawn) -
         "_src_path": str(src),
         "name": "John",
     }
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        {"type": "str", "default": "foo"},
+        {"type": "str", "default": "foo", "secret": True},
+        {"type": "bool", "default": True},
+        {"type": "str", "default": "a", "choices": ["a", "b"]},
+        {"type": "str", "default": ["a"], "choices": ["a", "b"], "multiselect": True},
+    ],
+)
+@pytest.mark.skipif(
+    platform.system() == "Windows", reason="`pexpect.spawn` requires a POSIX pty"
+)
+def test_prompt_does_not_capture_mouse(
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn_timeout: int,
+    question: dict[str, Any],
+) -> None:
+    """Test that prompts leave mouse events (e.g. text selection) to the terminal."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree({(src / "copier.yml"): yaml.dump({"question": question})})
+    # A real pty is needed; without one, no terminal control sequences are emitted
+    command, *args = COPIER_PATH + ("copy", str(src), str(dst))
+    tui = pexpect.spawn(
+        command,
+        args,
+        timeout=spawn_timeout or None,
+        encoding="utf-8",
+    )
+    tui.logfile_read = output = io.StringIO()
+    tui.expect_exact("question")
+    tui.sendline()
+    tui.expect_exact(pexpect.EOF)
+    # Escape sequence that enables mouse tracking in the terminal
+    mouse_tracking_enabled = "\x1b[?1000h" in output.getvalue()
+    assert not mouse_tracking_enabled, ascii(output.getvalue())
 
 
 @pytest.mark.parametrize("type_", ["str", "yaml", "json"])
@@ -1169,6 +1209,7 @@ def test_interactive_session_required_for_question_prompt(
         stdin=subprocess.PIPE,  # Prevents interactive input
         capture_output=True,
         timeout=spawn_timeout or None,
+        check=False,
     )
     assert process.returncode == 1
     assert (
@@ -1197,8 +1238,487 @@ def test_interactive_session_required_for_overwrite_prompt(
         stdin=subprocess.PIPE,  # Prevents interactive input
         capture_output=True,
         timeout=spawn_timeout or None,
+        check=False,
     )
     assert process.returncode == 1
     assert (
         b"Interactive session required: Consider using `--overwrite`" in process.stderr
     )
+
+
+ANIMAL_TREE: Mapping[StrOrPath, str | bytes] = {
+    "copier.yml": (
+        """\
+        animal_name:
+            type: str
+            default: mouse
+        animal_sound:
+            type: str
+            default: squeak
+        what_does_it_eat:
+            type: str
+            default: cheese
+        """
+    ),
+    "{{ _copier_conf.answers_file }}.jinja": "{{_copier_answers|to_nice_yaml}}",
+}
+
+ANIMAL_TREE_WITH_NEW_FIELD: Mapping[StrOrPath, str | bytes] = {
+    "copier.yml": (
+        """\
+        animal_name:
+            type: str
+            default: mouse
+        animal_sound:
+            type: str
+            default: squeak
+        what_does_it_eat:
+            type: str
+            default: cheese
+        can_it_fly:
+            type: bool
+            default: false
+        """
+    ),
+    "{{ _copier_conf.answers_file }}.jinja": "{{_copier_answers|to_nice_yaml}}",
+}
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+@pytest.mark.parametrize("update_action", ("update", "recopy"))
+def test_update_skip_answered_with_ask(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    update_action: str,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE)
+        git_save(tag="v1")
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v2")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + (
+                "copy",
+                str(src),
+                ".",
+                "--vcs-ref=v1",
+                "--data=animal_name=dog",
+                "--data=animal_sound=woof",
+                "--data=what_does_it_eat=meat",
+            ),
+            timeout=spawn_timeout,
+        )
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v1"
+        # Update subproject
+        git_save()
+        tui = spawn(
+            COPIER_PATH
+            + (update_action, "--skip-answered", *(f"--ask={a}" for a in ask)),
+            timeout=spawn_timeout * 3,
+        )
+        # Check what was captured
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("meat")
+        tui.sendline()
+        expect_prompt(tui, "can_it_fly", "bool")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v2"
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+@pytest.mark.parametrize("update_action", ("update", "recopy"))
+def test_update_skip_answered_with_ask_and_data(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    update_action: str,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE)
+        git_save(tag="v1")
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v2")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + (
+                "copy",
+                str(src),
+                ".",
+                "--vcs-ref=v1",
+                "--data=animal_name=dog",
+                "--data=animal_sound=woof",
+                "--data=what_does_it_eat=meat",
+            ),
+            timeout=spawn_timeout,
+        )
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v1"
+        # Update subproject
+        git_save()
+        tui = spawn(
+            COPIER_PATH
+            + (
+                update_action,
+                "--skip-answered",
+                *(f"--ask={a}" for a in ask),
+                "--data=what_does_it_eat=chow",
+            ),
+            timeout=spawn_timeout * 3,
+        )
+        # Check what was captured
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("chow")
+        tui.sendline()
+        expect_prompt(tui, "can_it_fly", "bool")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        loaded_answers = load_answersfile_data(".")
+        assert loaded_answers.get("_commit") == "v2"
+        assert loaded_answers.get("what_does_it_eat") == "chow"
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+@pytest.mark.parametrize("update_action", ("update", "recopy"))
+def test_update_defaults_with_ask(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    update_action: str,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE)
+        git_save(tag="v1")
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v2")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + (
+                "copy",
+                str(src),
+                ".",
+                "--vcs-ref=v1",
+                "--data=animal_name=dog",
+                "--data=animal_sound=woof",
+                "--data=what_does_it_eat=meat",
+            ),
+            timeout=spawn_timeout,
+        )
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v1"
+        # Update subproject
+        git_save()
+        tui = spawn(
+            COPIER_PATH + (update_action, "--defaults", *(f"--ask={a}" for a in ask)),
+            timeout=spawn_timeout * 3,
+        )
+        # Check what was captured
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("meat")
+        tui.sendline()
+        expect_prompt(tui, "can_it_fly", "bool")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v2"
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+@pytest.mark.parametrize("update_action", ("update", "recopy"))
+def test_update_defaults_with_ask_and_data(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    update_action: str,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE)
+        git_save(tag="v1")
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v2")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + (
+                "copy",
+                str(src),
+                ".",
+                "--vcs-ref=v1",
+                "--data=animal_name=dog",
+                "--data=animal_sound=woof",
+                "--data=what_does_it_eat=meat",
+            ),
+            timeout=spawn_timeout,
+        )
+        tui.expect_exact(pexpect.EOF)
+        assert load_answersfile_data(".").get("_commit") == "v1"
+        # Update subproject
+        git_save()
+        tui = spawn(
+            COPIER_PATH
+            + (
+                update_action,
+                "--defaults",
+                *(f"--ask={a}" for a in ask),
+                "--data=what_does_it_eat=chow",
+            ),
+            timeout=spawn_timeout * 3,
+        )
+        # Check what was captured
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("chow")
+        tui.sendline()
+        expect_prompt(tui, "can_it_fly", "bool")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        loaded_answers = load_answersfile_data(".")
+        assert loaded_answers.get("_commit") == "v2"
+        assert loaded_answers.get("what_does_it_eat") == "chow"
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+def test_copy_defaults_with_ask(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v1")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + ("copy", str(src), ".", "--defaults", *(f"--ask={a}" for a in ask)),
+            timeout=spawn_timeout,
+        )
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("cheese")
+        tui.sendline(" and milk")
+        expect_prompt(tui, "can_it_fly", "str")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        loaded_answers = load_answersfile_data(".")
+        assert loaded_answers.get("what_does_it_eat") == "cheese and milk"
+
+
+@pytest.mark.parametrize(
+    "ask",
+    (
+        ("*it*",),
+        ("what_does_it_eat", "can_it_fly"),
+    ),
+)
+def test_copy_defaults_with_ask_and_data(
+    ask: tuple[str, ...],
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    spawn_timeout: int,
+) -> None:
+    """Test that the questions for the user are OK"""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    with local.cwd(src):
+        build_file_tree(ANIMAL_TREE_WITH_NEW_FIELD)
+        git_save(tag="v1")
+    with local.cwd(dst):
+        # Copy the v1 template
+        tui = spawn(
+            COPIER_PATH
+            + (
+                "copy",
+                str(src),
+                ".",
+                "--defaults",
+                *(f"--ask={a}" for a in ask),
+                "--data=what_does_it_eat=milk",
+            ),
+            timeout=spawn_timeout,
+        )
+        expect_prompt(tui, "what_does_it_eat", "str")
+        tui.expect_exact("milk")
+        tui.sendline(" and cookies")
+        expect_prompt(tui, "can_it_fly", "str")
+        tui.expect_exact("(y/N)")
+        tui.sendline()
+        tui.expect_exact(pexpect.EOF)
+        loaded_answers = load_answersfile_data(".")
+        assert loaded_answers.get("what_does_it_eat") == "milk and cookies"
+
+
+@pytest.mark.parametrize(
+    ("when", "ask", "ask_flag", "prompted"),
+    [
+        (True, True, (), True),
+        (True, True, ("--ask=foo",), True),
+        (True, True, ("--ask=f*",), True),
+        (True, True, ("--ask=baz",), True),
+        (True, False, (), False),
+        (True, False, ("--ask=foo",), True),
+        (True, False, ("--ask=f*",), True),
+        (True, False, ("--ask=baz",), False),
+        (False, True, (), False),
+        (False, True, ("--ask=foo",), False),
+        (False, True, ("--ask=f*",), False),
+        (False, True, ("--ask=baz",), False),
+        (False, False, (), False),
+        (False, False, ("--ask=foo",), False),
+        (False, False, ("--ask=f*",), False),
+        (False, False, ("--ask=baz",), False),
+    ],
+)
+def test_copy_with_ask_setting(
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    when: bool,
+    ask: bool,
+    ask_flag: tuple[str, ...],
+    prompted: bool,
+) -> None:
+    """Test copy prompting with `when`, `ask`, and `--ask` flag."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            (src / "copier.yml"): yaml.dump(
+                {"foo": {"type": "str", "default": "bar", "when": when, "ask": ask}}
+            ),
+            (src / "{{ _copier_conf.answers_file }}.jinja"): (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+        }
+    )
+    tui = spawn(COPIER_PATH + ("copy", str(src), str(dst), *ask_flag))
+    if prompted:
+        expect_prompt(tui, "foo", "str")
+        tui.sendline("x")
+    tui.expect_exact(pexpect.EOF)
+    answers = load_answersfile_data(dst)
+    if when:
+        assert answers.get("foo") == ("barx" if prompted else "bar")
+    else:
+        assert "foo" not in answers
+
+
+@pytest.mark.parametrize(
+    ("when", "ask", "skip_answered", "ask_flag", "prompted"),
+    [
+        (True, True, False, (), True),
+        (True, True, False, ("--ask=foo",), True),
+        (True, True, False, ("--ask=baz",), True),
+        (True, True, True, (), False),
+        (True, True, True, ("--ask=foo",), True),
+        (True, True, True, ("--ask=baz",), False),
+        (True, False, False, (), False),
+        (True, False, False, ("--ask=foo",), True),
+        (True, False, False, ("--ask=baz",), False),
+        (True, False, True, (), False),
+        (True, False, True, ("--ask=foo",), True),
+        (True, False, True, ("--ask=baz",), False),
+        (False, True, False, (), False),
+        (False, False, True, ("--ask=foo",), False),
+    ],
+)
+def test_update_with_ask_setting(
+    tmp_path_factory: pytest.TempPathFactory,
+    spawn: Spawn,
+    spawn_timeout: int,
+    when: bool,
+    ask: bool,
+    skip_answered: bool,
+    ask_flag: tuple[str, ...],
+    prompted: bool,
+) -> None:
+    """Test update prompting with `when`, `ask`, `--ask`, and `--skip-answered`."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            (src / "copier.yml"): yaml.dump(
+                {"foo": {"type": "str", "default": "bar", "when": when, "ask": ask}}
+            ),
+            (src / "{{ _copier_conf.answers_file }}.jinja"): (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+        }
+    )
+    git_save(src, tag="v1")
+    with local.cwd(dst):
+        tui = spawn(
+            COPIER_PATH + ("copy", str(src), ".", "--data=foo=prev"),
+            timeout=spawn_timeout,
+        )
+        tui.expect_exact(pexpect.EOF)
+        git_save()
+        tui = spawn(
+            COPIER_PATH
+            + ("update", *(("--skip-answered",) if skip_answered else ()), *ask_flag),
+            timeout=spawn_timeout * 3,
+        )
+        if prompted:
+            expect_prompt(tui, "foo", "str")
+            tui.sendline("x")
+        tui.expect_exact(pexpect.EOF)
+        answers = load_answersfile_data(".")
+    if when:
+        assert answers.get("foo") == ("prevx" if prompted else "prev")
+    else:
+        assert "foo" not in answers

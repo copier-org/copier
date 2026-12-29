@@ -7,15 +7,16 @@ github:
 
 vscode:
   extensions:
+    - biomejs.biome
     - bpruitt-goddard.mermaid-markdown-syntax-highlighting
     - editorconfig.editorconfig
-    - esbenp.prettier-vscode
     - ms-python.python
+    - tombi-toml.tombi
 
 ports:
-  # Mkdocs local server; start it with `poe docs`
+  # Zensical local server; start it with `mise run docs`
   - port: 8000
     onOpen: notify
 
 tasks:
-  - init: direnv allow
+  - init: mise trust && mise install

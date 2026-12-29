@@ -15,7 +15,7 @@ from enum import Enum
 from importlib.metadata import version
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal, TextIO, TypeVar, cast
+from typing import Any, ClassVar, Literal, TextIO, TypeVar, cast
 
 import colorama
 from packaging.version import Version
@@ -28,11 +28,11 @@ colorama.just_fix_windows_console()
 class Style:
     """Common color styles."""
 
-    OK = [colorama.Fore.GREEN, colorama.Style.BRIGHT]
-    WARNING = [colorama.Fore.YELLOW, colorama.Style.BRIGHT]
-    IGNORE = [colorama.Fore.CYAN]
-    DANGER = [colorama.Fore.RED, colorama.Style.BRIGHT]
-    RESET = [colorama.Fore.RESET, colorama.Style.RESET_ALL]
+    OK: ClassVar[list[str]] = [colorama.Fore.GREEN, colorama.Style.BRIGHT]
+    WARNING: ClassVar[list[str]] = [colorama.Fore.YELLOW, colorama.Style.BRIGHT]
+    IGNORE: ClassVar[list[str]] = [colorama.Fore.CYAN]
+    DANGER: ClassVar[list[str]] = [colorama.Fore.RED, colorama.Style.BRIGHT]
+    RESET: ClassVar[list[str]] = [colorama.Fore.RESET, colorama.Style.RESET_ALL]
 
 
 INDENT = " " * 2
@@ -88,7 +88,7 @@ def printf_exception(
 ) -> None:
     """Print exception with common format."""
     if not quiet:
-        print("", file=sys.stderr)
+        print(file=sys.stderr)
         printf(action, msg=msg, style=Style.DANGER, indent=indent, file_=sys.stderr)
         print(HLINE, file=sys.stderr)
         print(e, file=sys.stderr)
@@ -175,42 +175,34 @@ def handle_remove_readonly(
         Path(path).chmod(stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO)  # 0777
         func(path)
     else:
-        raise
+        raise excvalue
 
 
 _re_whitespace = re.compile(r"^\s+|\s+$")
 
 
-def normalize_git_path(path: str) -> str:
-    r"""Convert weird characters returned by Git to normal UTF-8 path strings.
+def split_nul(output: str) -> list[str]:
+    """Split a string on NUL characters like `str.splitlines` does on newlines.
 
-    A filename like âñ will be reported by Git as "\\303\\242\\303\\261" (octal
-    notation).
-    Similarly, a filename like "<tab>foo\b<lf>ar" will be reported as "\tfoo\\b\nar".
-    This can be disabled with `git config core.quotepath off`.
+    A trailing NUL does not yield an empty last item.
 
     Args:
-        path: The Git path to normalize.
+        output: The string to split.
 
     Returns:
-        str: The normalized Git path.
+        The NUL-delimited items.
     """
-    # Remove surrounding quotes
-    if path[0] == path[-1] == '"':
-        path = path[1:-1]
-    # Repair double-quotes
-    path = path.replace('\\"', '"')
-    # Unescape escape characters
-    path = path.encode("latin-1", "backslashreplace").decode("unicode-escape")
-    # Convert octal to utf8
-    return path.encode("latin-1", "backslashreplace").decode("utf-8")
+    items = output.split("\0")
+    if not items[-1]:
+        items.pop()
+    return items
 
 
 def escape_git_path(path: str) -> str:
     """Escape paths that will be used as literal gitwildmatch patterns.
 
-    If the path was returned by a Git command, it should be unescaped completely.
-    ``normalize_git_path`` can be used for this purpose.
+    If the path was returned by a Git command, it must be unquoted, e.g., by running
+    the command with `-z`.
 
     Args:
         path: The Git path to escape.
@@ -236,16 +228,8 @@ def get_git_objects_dir(path: Path) -> Path:
     # `errors.py`.
     from ._vcs import get_git
 
-    git = get_git()
-    return path.joinpath(
-        git(
-            "-C",
-            path,
-            "rev-parse",
-            "--git-path",
-            "objects",
-        ).strip()
-    ).absolute()
+    git = get_git(path)
+    return path.joinpath(git("rev-parse", "--git-path", "objects").strip()).absolute()
 
 
 def set_git_alternates(*repos: Path, path: Path = Path()) -> None:
@@ -266,10 +250,43 @@ def set_git_alternates(*repos: Path, path: Path = Path()) -> None:
 
 def scantree(path: str, follow_symlinks: bool) -> Iterator[os.DirEntry[str]]:
     """A recursive extension of `os.scandir`."""
-    for entry in os.scandir(path):
-        yield entry
-        if entry.is_dir(follow_symlinks=follow_symlinks):
-            yield from scantree(entry.path, follow_symlinks)
+    with os.scandir(path) as entries:
+        for entry in entries:
+            yield entry
+            if entry.is_dir(follow_symlinks=follow_symlinks):
+                yield from scantree(entry.path, follow_symlinks)
+
+
+# HFS+ (the file system of older macOS versions, still supported by current ones)
+# ignores some invisible Unicode code points when comparing file names, such as
+# zero-width (non-)joiners and text direction marks. For example, `.g\u200cit` (with
+# a zero-width non-joiner) refers to the same entry as `.git`. This list matches
+# `next_hfs_char()` in Git's `utf8.c`.
+_HFS_IGNORABLE = re.compile("[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]")
+
+
+def is_dot_git(name: str) -> bool:
+    """Indicate if a path component may refer to a `.git` entry.
+
+    Some file systems treat names other than `.git` as `.git`, so writing to such a
+    path would write into Git metadata. Git itself has rejected these paths since
+    CVE-2014-9390, and this mirrors its `is_ntfs_dotgit()` and `is_hfs_dotgit()`:
+
+    -   NTFS (Windows) and HFS+ (macOS) compare names case-insensitively by default,
+        so `.GIT` is `.git`.
+    -   NTFS ignores trailing dots and spaces (`.git.`), treats `name:stream` as a
+        stream of `name` (`.git::$INDEX_ALLOCATION`), and may expose `.git` by its
+        short 8.3 name `GIT~1`.
+    -   HFS+ ignores some invisible code points (see `_HFS_IGNORABLE`).
+
+    Args:
+        name: The path component.
+
+    Returns:
+        Whether the path component may refer to a `.git` entry.
+    """
+    name = _HFS_IGNORABLE.sub("", name).split(":", 1)[0].rstrip(". ").lower()
+    return name in {".git", "git~1"}
 
 
 _T = TypeVar("_T")

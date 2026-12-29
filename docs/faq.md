@@ -61,11 +61,27 @@ need more power, see [below](#how-can-i-alter-the-context-before-rendering-the-p
 
 When you want to ensure that a computed value is set or locked during project
 initialization, for example if you want to store a dynamically computed `copyright_year`
-but ensure that it doesn't change upon later Copier template updates, you can combine
-the `default` and `when: false` configuration while also explicitly dumping the value to
-YAML with the [answers file](configuring.md#the-copier-answersyml-file).
+but ensure that it doesn't change upon later Copier template updates, you can set
+`ask: false` to hide the question, and have its value retain in subsequent runs.
 
-!!! example
+!!! example "Recording the initial copyright year with `ask: false`"
+
+    The current year can be computed automatically and recorded in the answers
+    file without prompting the user during project creation.
+
+    ```yaml title="copier.yml"
+    copyright_year:
+        type: int
+        default: "{{ '%Y' | strftime }}"
+        ask: false
+    ```
+
+Alternatively, you can combine the `default` and `when: false` configuration while also
+explicitly dumping the value to YAML with the
+[answers file](configuring.md#the-copier-answersyml-file). This will ensure users cannot
+change the value manually (even with `--ask`).
+
+!!! example "Recording the initial copyright year with `when: false`"
 
     ```yaml title="copier.yaml"
     copyright_year:
@@ -214,6 +230,36 @@ copier copy -r HEAD ./src ./dst
 
 ... then you'll notice `new-file.txt` does exist. You passed a specific ref to copy, so
 Copier skips its autodetection and just goes for the `HEAD` you already chose.
+
+## How can I preview or test my template while developing it?
+
+Copier doesn't include a command to preview a template. A common approach is snapshot
+testing: render the template with a few sets of answers, keep the generated projects in
+the template repository, and review the diff every time you change the template.
+
+[copier-template-tester](https://github.com/KyleKing/copier-template-tester) (`ctt`)
+automates this. Create a `ctt.toml` file next to your `copier.yml` and define one output
+folder per test case, with the answers to use:
+
+```toml
+[defaults]
+project_name = "placeholder"
+
+[output.".ctt/defaults"]
+
+[output.".ctt/no_license"]
+include_license = false
+```
+
+Then run `ctt` from the root of your template. It renders each output folder, so you can
+inspect the generated files and commit them as snapshots. It can also run as a
+[pre-commit](https://pre-commit.com/) hook.
+
+!!! note
+
+    `copier-template-tester` is a third-party project. It is not maintained by the
+    Copier maintainers, so check its documentation for installation and all available
+    options.
 
 ## How to pass credentials to Git?
 

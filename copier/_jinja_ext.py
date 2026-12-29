@@ -1,18 +1,82 @@
-"""Jinja2 extensions built for Copier."""
+"""Custom Jinja2 components built for Copier."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path, PurePath
 from typing import Any
 from weakref import WeakKeyDictionary
 
 from jinja2 import Environment, nodes
 from jinja2.exceptions import UndefinedError
 from jinja2.ext import Extension
+from jinja2.loaders import FileSystemLoader
 from jinja2.parser import Parser
+from jinja2.sandbox import SandboxedEnvironment as _SandboxedEnvironment
+from pydantic import BaseModel
 
-from copier.errors import MultipleYieldTagsError
+from copier.errors import ForbiddenPathError, MultipleYieldTagsError
+
+from ._settings import SettingsModel
+
+# Pydantic's deprecated loaders: `parse_raw` unpickles when asked to, and
+# `parse_file` reads arbitrary paths.
+_UNSAFE_MODEL_ATTRIBUTES = frozenset({"parse_file", "parse_raw"})
+
+# Copier's own settings loader, which reads arbitrary paths.
+_UNSAFE_SETTINGS_ATTRIBUTES = frozenset({"from_file"})
+
+
+class SandboxedEnvironment(_SandboxedEnvironment):
+    """A Jinja sandbox that keeps capable objects away from templates."""
+
+    def is_safe_attribute(self, obj: Any, attr: str, value: Any) -> bool:
+        """Check if the attribute of an object is safe to access.
+
+        Args:
+            obj: The object the attribute is read from.
+            attr: The name of the attribute.
+            value: The value the attribute resolved to.
+        """
+        if isinstance(obj, PurePath) and attr == "parser":
+            return False
+        if isinstance(obj, BaseModel) and attr in _UNSAFE_MODEL_ATTRIBUTES:
+            return False
+        if isinstance(obj, SettingsModel) and attr in _UNSAFE_SETTINGS_ATTRIBUTES:
+            return False
+        return super().is_safe_attribute(obj, attr, value)
+
+
+class CopierTemplateLoader(FileSystemLoader):
+    """Jinja2 filesystem loader for a Copier template."""
+
+    def __init__(self, template_root: Path) -> None:
+        super().__init__([str(template_root.resolve())])
+
+    def get_source(
+        self, environment: Environment, template: str
+    ) -> tuple[str, str, Callable[[], bool]]:
+        """Get the source of a template.
+
+        Args:
+            environment: The Jinja2 environment.
+            template: The name of the template to load.
+
+        Returns:
+            A tuple containing the template source, the template filename, and a
+            callable that checks if the template is up-to-date.
+
+        Raises:
+            ForbiddenPathError: If the source file path resolves to a path outside the
+                Copier template root.
+        """
+        source, filename, uptodate = super().get_source(environment, template)
+        if not (path := Path(filename).resolve()).is_relative_to(self.searchpath[0]):
+            raise ForbiddenPathError(
+                path=path, hint="File path is outside the template root"
+            )
+        return source, filename, uptodate
 
 
 @dataclass
@@ -62,7 +126,7 @@ class YieldExtension(Extension):
         ```
     """
 
-    tags = {"yield"}
+    tags = {"yield"}  # noqa: RUF012
 
     def preprocess(
         self, source: str, name: str | None, filename: str | None = None

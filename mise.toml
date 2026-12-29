@@ -1,0 +1,51 @@
+[settings]
+experimental = true
+lockfile = true
+
+[tools]
+biome = "2.6.12"
+difftastic = "0.72.0"
+editorconfig-checker = "4.1.0"
+lychee = "0.24.2"
+prek = "0.6.2"
+rumdl = "v0.4.4"
+tombi = "1.12.11"
+typos = "1.53.0"
+uv = "0.14.0"
+zizmor = "1.33.1"
+
+[deps.uv]
+auto = true
+run = "uv sync --locked --all-groups"
+
+[env]
+GIT_EXTERNAL_DIFF = "difft"
+
+[tasks.changelog]
+description = "Prepend a release section for unreleased changes to CHANGELOG.md"
+run = "git-cliff --unreleased --bump --prepend CHANGELOG.md"
+
+[tasks.changelog.env]
+GIT_CLIFF_OFFLINE = "{% if get_env(name='GITHUB_TOKEN', default='') == '' %}true{% else %}false{% endif %}"
+
+[tasks.changelog.tools]
+git-cliff = "2.14.2"
+
+[tasks.docs]
+description = "Start local docs server"
+run = "uv run --no-sync zensical serve"
+
+[tasks.test]
+description = "Run tests"
+usage = '''
+flag "--spawn-timeout <timeout>" help="Timeout for spawning pexpect"
+arg "[files]" var=#true help="Test files to run"
+'''
+run = "uv run --no-sync pytest{% if usage.spawn_timeout %} --spawn-timeout {{ usage.spawn_timeout }}{% endif %}{% for file in usage.files %} {{ file | quote }}{% endfor %}"
+
+[tasks.test.env]
+GIT_AUTHOR_EMAIL = "copier@example.com"
+GIT_AUTHOR_NAME = "copier"
+GIT_COMMITTER_EMAIL = "copier@example.com"
+GIT_COMMITTER_NAME = "copier"
+PYTHONOPTIMIZE = ""

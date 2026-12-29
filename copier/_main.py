@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import stat
 import subprocess
 import sys
@@ -13,17 +14,20 @@ from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import field, replace
 from filecmp import dircmp
+from fnmatch import fnmatchcase
 from functools import cached_property, partial, wraps
 from itertools import chain
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from shutil import rmtree
 from tempfile import TemporaryDirectory
+from textwrap import indent
 from types import TracebackType
 from typing import (
     Any,
     Final,
     Literal,
     ParamSpec,
+    Self,
     TypeVar,
     get_args,
     overload,
@@ -31,8 +35,6 @@ from typing import (
 from unicodedata import normalize
 
 from jinja2.exceptions import TemplateError
-from jinja2.loaders import FileSystemLoader
-from jinja2.sandbox import SandboxedEnvironment
 from jinja2.utils import import_string
 from packaging.version import Version
 from pathspec import PathSpec, __version__ as pathspec_version
@@ -44,7 +46,12 @@ from pydantic_core import to_jsonable_python
 from questionary import confirm, unsafe_prompt
 
 from ._deprecation import deprecate_answers_file_template_path
-from ._jinja_ext import YieldExtension, get_yield_context
+from ._jinja_ext import (
+    CopierTemplateLoader,
+    SandboxedEnvironment,
+    YieldExtension,
+    get_yield_context,
+)
 from ._settings import Settings, SettingsModel, is_trusted_repository
 from ._subproject import Subproject
 from ._template import Task, Template
@@ -53,10 +60,11 @@ from ._tools import (
     Style,
     cast_to_bool,
     escape_git_path,
-    normalize_git_path,
+    is_dot_git,
     printf,
     scantree,
     set_git_alternates,
+    split_nul,
 )
 from ._types import (
     MISSING,
@@ -70,8 +78,16 @@ from ._types import (
     VcsRef,
 )
 from ._user_data import AnswersMap, Question, load_answersfile_data
-from ._vcs import get_git, is_git_available, is_remote_url
+from ._vcs import (
+    get_git,
+    get_git_object_format,
+    get_git_repo_error,
+    git_init_hardened_repo,
+    is_git_available,
+    is_remote_url,
+)
 from .errors import (
+    CleanupWarning,
     ConfigFileError,
     CopierAnswersInterrupt,
     ExtensionNotFoundError,
@@ -228,6 +244,10 @@ class Worker:
 
         skip_tasks:
             When `True`, skip template tasks execution.
+
+        ask:
+            List of question names to ask, even if they would be skipped by other
+            options. Supports glob-style patterns.
     """
 
     # NOTE: attributes are fully documented in [creating.md](../docs/creating.md)
@@ -253,11 +273,12 @@ class Worker:
     unsafe: bool = False
     skip_answered: bool = False
     skip_tasks: bool = False
+    ask: Sequence[str] = ()
 
     answers: AnswersMap = field(default_factory=AnswersMap, init=False)
     _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)
 
-    def __enter__(self) -> Worker:
+    def __enter__(self) -> Self:
         """Allow using worker as a context manager."""
         return self
 
@@ -349,7 +370,7 @@ class Worker:
         # As a consequence it is explicitly set to "undefined".
         return LazyDict(
             {
-                name: lambda path=path: _load_external_data(path)  # type: ignore[misc]
+                name: lambda path=path: _load_external_data(path)
                 for name, path in self.template.external_data.items()
             }
         )
@@ -437,7 +458,9 @@ class Worker:
 
             extra_env = {k[1:].upper(): str(v) for k, v in extra_context.items()}
             with local.cwd(working_directory), local.env(**extra_env):
-                process = subprocess.run(task_cmd, shell=use_shell, env=local.env)
+                process = subprocess.run(
+                    task_cmd, shell=use_shell, check=False, env=dict(local.env)
+                )
                 if process.returncode:
                     raise TaskError.from_process(process)
 
@@ -623,9 +646,13 @@ class Worker:
                 try:
                     answer = question.parse_answer(self.answers.last[var_name])
                     question.validate_answer(answer)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     del self.answers.last[var_name]
-            # Skip a question when the skip condition is met.
+
+            ask = question.get_ask()
+
+            # if when is false, we should skip the question and discard
+            # whatever previous values we had.
             if not question.get_when():
                 # Omit its answer from the answers file.
                 self.answers.hide(var_name)
@@ -637,35 +664,43 @@ class Worker:
                 # value.
                 if question.get_default() is MISSING:
                     continue
-            if var_name in self.answers.init:
-                # Try to parse and validate (if the question has a validator)
-                # the answer value.
-                answer = question.parse_answer(self.answers.init[var_name])
-                question.validate_answer(answer)
-                # At this point, the answer value is valid. Do not ask the
-                # question again, but set answer as the user's answer instead.
-                self.answers.user[var_name] = answer
-                continue
-            # Skip a question when the user already answered it.
-            if self.skip_answered and var_name in self.answers.last:
-                continue
+
+            if not any(fnmatchcase(var_name, ask_pattern) for ask_pattern in self.ask):
+                # If the user didn't explicitly request the question be asked,
+                # it may now be skipped by `--data`, `--skip-answered`, or `--defaults`.
+                if var_name in self.answers.init:
+                    # Try to parse and validate (if the question has a validator)
+                    # the answer value.
+                    answer = question.parse_answer(self.answers.init[var_name])
+                    question.validate_answer(answer)
+                    self.answers.user[var_name] = answer
+                    continue
+                if var_name in self.answers.last and (self.skip_answered or not ask):
+                    continue
+                if not ask:
+                    # if the question ask: False, and we don't have a previous answer,
+                    # we use the default value if it exists.
+                    answer = question.get_default()
+                    if answer is not MISSING:
+                        self.answers.user[var_name] = answer
+                    continue
+                if self.defaults:
+                    answer = question.get_default()
+                    if answer is MISSING:
+                        raise ValueError(f'Question "{var_name}" is required')
+                    self.answers.user[var_name] = answer
+                    continue
 
             # Display TUI and ask user interactively only without --defaults
             try:
-                if self.defaults:
-                    new_answer = question.get_default()
-                    if new_answer is MISSING:
-                        raise ValueError(f'Question "{var_name}" is required')
-                else:
-                    try:
-                        new_answer = unsafe_prompt(
-                            [question.get_questionary_structure()],
-                            answers={question.var_name: question.get_default()},
-                        )[question.var_name]
-                    except EOFError as err:
-                        raise InteractiveSessionError(
-                            "Use `--defaults` and/or `--data`/`--data-file`"
-                        ) from err
+                new_answer = unsafe_prompt(
+                    [question.get_questionary_structure()],
+                    answers={question.var_name: question.get_default()},
+                )[question.var_name]
+            except EOFError as err:
+                raise InteractiveSessionError(
+                    "Use `--defaults` and/or `--data`/`--data-file`"
+                ) from err
             except KeyboardInterrupt as err:
                 raise CopierAnswersInterrupt(
                     self.answers, question, self.template
@@ -710,8 +745,7 @@ class Worker:
 
         Respects template settings.
         """
-        paths = [str(self.template.local_abspath)]
-        loader = FileSystemLoader(paths)
+        loader = CopierTemplateLoader(self.template.local_abspath)
         default_extensions = [
             "jinja2_ansible_filters.AnsibleCoreFiltersExtension",
             YieldExtension,
@@ -771,9 +805,14 @@ class Worker:
         # Note: This method is a cached property, it needs to be regenerated
         # when reusing an instance in different contexts.
         extra_context = {"_copier_operation": _operation.get()}
+        regex_linebreak = re.compile(r"\r\n|\r|\n")
         return self._path_matcher(
-            self._render_string(exclusion, extra_context=extra_context)
-            for exclusion in self.all_exclusions
+            chain.from_iterable(
+                regex_linebreak.split(
+                    self._render_string(exclusion, extra_context=extra_context),
+                )
+                for exclusion in self.all_exclusions
+            )
         )
 
     @cached_property
@@ -781,12 +820,18 @@ class Worker:
         """Get a callable to match paths against all skip-if-exists patterns."""
         return self._path_matcher(map(self._render_string, self.all_skip_if_exists))
 
-    def _render_template(self) -> None:
+    def _render_template(self) -> None:  # noqa: C901
         """Render the template in the subproject root."""
         follow_symlinks = not self.template.preserve_symlinks
         dst_root = self.dst_path.resolve()
         for src in scantree(str(self.template_copy_root), follow_symlinks):
             src_abspath = Path(src.path)
+            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)
+            # The Git metadata of the template clone and its submodules isn't part of
+            # the template. Git can't track a `.git` path, so any other path with
+            # a `.git` component is rendered from a name, see below.
+            if self.template.vcs == "git" and ".git" in src_relpath.parts:
+                continue
             # If the source is a symlink, we are not preserving symlinks, and the
             # symlink target is outside the template root, this means that we are
             # copying a file/directory from outside the template, which is
@@ -801,13 +846,12 @@ class Worker:
                 raise ForbiddenPathError(
                     path=src_abspath.relative_to(self.template_copy_root)
                 )
-            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)
             dst_relpaths_ctxs = self._render_path(
                 Path(src_abspath).relative_to(self.template_copy_root)
             )
             for dst_relpath, ctx in dst_relpaths_ctxs:
                 dst_abspath = dst_root / dst_relpath
-                if dst_abspath.is_symlink() and self.template.preserve_symlinks:
+                if dst_abspath.is_symlink():
                     # If destination path is a symlink, it can safely point outside the
                     # subproject dir, while still itself existing within the subproject.
                     # (So long as nothing is templated into it (if it is a directory),
@@ -820,6 +864,14 @@ class Worker:
                     raise ForbiddenPathError(path=dst_relpath)
                 if self.match_exclude(dst_relpath):
                     continue
+                # Git metadata (e.g. config or hooks) could make Git run arbitrary
+                # commands, so it must never come from a template.
+                dst_real_relpath = dst_realpath.relative_to(dst_root)
+                if any(
+                    is_dot_git(part)
+                    for part in chain(dst_relpath.parts, dst_real_relpath.parts)
+                ):
+                    raise ForbiddenPathError(path=dst_relpath)
                 if src.is_symlink() and self.template.preserve_symlinks:
                     self._render_symlink(src_relpath, dst_relpath)
                 elif src.is_dir(follow_symlinks=follow_symlinks):
@@ -915,6 +967,18 @@ class Worker:
             if is_git_available():
                 self._sync_git_index_executable_bit(dst_relpath, src_mode)
 
+    @cached_property
+    def _git_ignores_file_mode(self) -> bool:
+        """Check whether `core.fileMode` is `false` for the destination."""
+        git = get_git(context_dir=self.subproject.local_abspath)
+        try:
+            # `--type=bool` normalizes truthy/falsy spellings to `true`/`false`.
+            # Exits 1 if the key is unset, where the unix default is `true`.
+            setting = git("config", "--type=bool", "--get", "core.fileMode")
+        except ProcessExecutionError:
+            return False
+        return setting.strip() == "false"
+
     def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:
         """Propagate executable-bit changes to the destination's git index.
 
@@ -951,22 +1015,11 @@ class Worker:
             SHA only, leaving the rest of the entry (and therefore the
             conflict-reconstruction flow) untouched.
         """
-        subproject_root = self.subproject.local_abspath
-        git = get_git(context_dir=subproject_root)
-        try:
-            # ``--type=bool`` normalizes truthy/falsy spellings to
-            # ``true``/``false``.  Exits 1 if the key is unset.
-            file_mode_setting = git(
-                "config", "--type=bool", "--get", "core.fileMode"
-            ).strip()
-        except ProcessExecutionError:
-            # Not a git repo, or ``core.fileMode`` is unset — unix default
-            # is ``true``, so plain ``chmod`` is enough; nothing to do.
-            return
-        if file_mode_setting != "false":
+        if not self._git_ignores_file_mode:
             # git will pick up the plain on-disk ``chmod`` from
             # :meth:`_render_file`; no index manipulation needed.
             return
+        git = get_git(context_dir=self.subproject.local_abspath)
         try:
             # TODO: simplify with ``--format %(objectmode)`` once the
             # minimum git version is raised to 2.38+ (--format cannot be
@@ -1071,7 +1124,7 @@ class Worker:
         context pairs.
         """
         if rendered_parts is None:
-            rendered_parts = tuple()
+            rendered_parts = ()
 
         if not parts:
             rendered_path = Path(*rendered_parts)
@@ -1282,18 +1335,28 @@ class Worker:
                 self._render_template()
             if not self.quiet:
                 # TODO Unify printing tools
-                print("")  # padding space
+                print()  # padding space
             if not self.skip_tasks:
                 with Phase.use(Phase.TASKS):
                     self._execute_tasks(self.template.tasks)
         except Exception:
             if not was_existing and self.cleanup_on_error:
-                rmtree(self.subproject.local_abspath)
+                try:
+                    rmtree(self.subproject.local_abspath)
+                except FileNotFoundError:
+                    pass  # Nothing was created yet, so nothing to clean up.
+                except OSError as cleanup_error:
+                    # Never raise: another exception is already being handled.
+                    warnings.warn(
+                        f"Failed to clean up {self.subproject.local_abspath}: "
+                        f"{cleanup_error}",
+                        CleanupWarning,
+                    )
             raise
         self._print_message(self.template.message_after_copy)
         if not self.quiet:
             # TODO Unify printing tools
-            print("")  # padding space
+            print()  # padding space
 
     @as_operation("copy")
     def run_recopy(self) -> None:
@@ -1323,9 +1386,13 @@ class Worker:
         """
         self._check_unsafe("update")
         # Check all you need is there
-        if self.subproject.vcs != "git":
+        if reason := get_git_repo_error(self.subproject.local_abspath):
+            # Git rejected the destination: it is either not a Git repository or
+            # one that this Git cannot read (e.g., a SHA-256 repository with an
+            # old Git), so show why Git rejected it.
             raise UserMessageError(
-                "Updating is only supported in git-tracked subprojects."
+                "Updating is only supported in git-tracked subprojects:\n"
+                f"{indent(reason.expandtabs(4), '    ')}"
             )
         if self.subproject.is_dirty():
             raise UserMessageError(
@@ -1371,13 +1438,13 @@ class Worker:
         git = get_git()
         subproject_top = Path(
             git(
-                "-C",
-                self.subproject.local_abspath,
-                "rev-parse",
-                "--show-toplevel",
+                "-C", str(self.subproject.local_abspath), "rev-parse", "--show-toplevel"
             ).strip()
         )
         subproject_subdir = self.subproject.local_abspath.relative_to(subproject_top)
+        # The temporary repositories borrow Git objects from the real destination,
+        # so they must use the same object format to read them.
+        object_format = get_git_object_format(subproject_top)
 
         with (
             TemporaryDirectory(
@@ -1387,6 +1454,10 @@ class Worker:
                 prefix=f"{__name__}.new_copy.",
             ) as new_copy,
         ):
+            # The temporary repositories exist before rendering, so that tasks (which
+            # require trust) can configure them, e.g., install hooks.
+            git_init_hardened_repo(Path(old_copy), object_format)
+            git_init_hardened_repo(Path(new_copy), object_format)
             # Copy old template into a temporary destination
             with replace(
                 self,
@@ -1400,6 +1471,7 @@ class Worker:
                 # won't be included in the diff as deleted paths to prevent deletion.
                 # https://github.com/orgs/copier-org/discussions/2345
                 exclude=[*self.template.exclude, *self.exclude],
+                ask=(),
             ) as old_worker:
                 old_worker.run_copy()
             # Run pre-migration tasks
@@ -1412,28 +1484,26 @@ class Worker:
             with local.cwd(subproject_top):
                 subproject_head = git("write-tree").strip()
             with local.cwd(old_copy):
-                self._git_initialize_repo()
+                self._git_commit_all()
                 # Configure borrowing Git objects from the real destination.
                 set_git_alternates(subproject_top)
                 # Save a list of files that were intentionally removed in the generated
                 # project to avoid recreating them during the update.
-                # Files listed in `skip_if_exists` should only be skipped if they exist.
-                # They should even be recreated if deleted intentionally.
-                files_removed = git(
-                    "diff-tree",
-                    "-r",
-                    "--diff-filter=D",
-                    "--name-only",
-                    "HEAD",
-                    subproject_head,
-                ).splitlines()
-                exclude_plus_removed = list(
-                    set(self.exclude).union(
-                        f"/{escape_git_path(path)}"
-                        for path in map(normalize_git_path, files_removed)
-                        if not self.match_skip(Path(path))
+                files_removed = [
+                    path
+                    for path in split_nul(
+                        git(
+                            "diff-tree",
+                            "-z",
+                            "-r",
+                            "--diff-filter=D",
+                            "--name-only",
+                            "HEAD",
+                            subproject_head,
+                        )
                     )
-                )
+                    if not (subproject_top / path).exists()
+                ]
             # Clear last answers cache to load possible answers migration, if
             # skip_answered flag is not set
             if self.skip_answered is False:
@@ -1443,8 +1513,6 @@ class Worker:
             # Do a normal update in final destination
             with replace(
                 self,
-                # Don't regenerate intentionally deleted paths
-                exclude=exclude_plus_removed,
                 # Files can change due to the historical diff, and those
                 # changes are not detected in this process, so it's better to
                 # say nothing than lie.
@@ -1454,6 +1522,15 @@ class Worker:
                 current_worker.run_copy()
                 self.answers = current_worker.answers
                 self.answers.external = self._external_data()
+            # Skip patterns must use the answers loaded or migrated during the update.
+            files_removed = [
+                path
+                for path in files_removed
+                if not self.match_skip(Path(path).relative_to(subproject_subdir))
+            ]
+            # Don't regenerate intentionally deleted paths
+            for filename in files_removed:
+                (subproject_top / filename).unlink(missing_ok=True)
             # Render with the same answers in an empty dir to avoid pollution
             with replace(
                 self,
@@ -1469,12 +1546,15 @@ class Worker:
                 defaults=True,
                 quiet=True,
                 src_path=self.subproject.template.url,  # type: ignore[union-attr]
-                exclude=exclude_plus_removed,
                 vcs_ref=self.resolved_vcs_ref,
+                ask=(),
             ) as new_worker:
                 new_worker.run_copy()
+            # Don't regenerate intentionally deleted paths
+            for filename in files_removed:
+                Path(new_copy, filename).unlink(missing_ok=True)
             with local.cwd(new_copy):
-                self._git_initialize_repo()
+                self._git_commit_all()
                 new_copy_head = git("rev-parse", "HEAD").strip()
             # Extract diff between temporary destination and real destination
             # with some special handling of newly added files in both the project
@@ -1491,15 +1571,15 @@ class Worker:
                 # instead of the "new file mode" which avoids deleting the file
                 # content previously added in the project.
                 diff_added_cmd = git[
-                    "diff-tree", "-r", "--diff-filter=A", "--name-only"
+                    "diff-tree", "-z", "-r", "--diff-filter=A", "--name-only"
                 ]
                 for filename in (
-                    set(diff_added_cmd("HEAD", subproject_head).splitlines())
-                ) & set(diff_added_cmd("HEAD", new_copy_head).splitlines()):
+                    set(split_nul(diff_added_cmd("HEAD", subproject_head)))
+                ) & set(split_nul(diff_added_cmd("HEAD", new_copy_head))):
                     f = Path(filename)
                     f.parent.mkdir(parents=True, exist_ok=True)
                     f.touch((subproject_top / filename).stat().st_mode)
-                    git("add", "--force", filename)
+                    git("add", "--force", "--", filename)
                 self._git_commit("add new empty files")
                 # Extract diff between temporary destination and real
                 # destination
@@ -1519,11 +1599,15 @@ class Worker:
                 # paths accordingly for pattern matching.
                 skip_if_exists_files = [
                     escape_git_path(f)
-                    for f in map(
-                        normalize_git_path,
+                    for f in split_nul(
                         diff_cmd(
-                            "-r", "--no-commit-id", "--name-only", subproject_subdir
-                        ).splitlines(),
+                            "-z",
+                            "-r",
+                            "--no-commit-id",
+                            "--name-only",
+                            "--",
+                            subproject_subdir,
+                        )
                     )
                     if self.match_skip(Path(f).relative_to(subproject_subdir))
                 ]
@@ -1542,37 +1626,48 @@ class Worker:
                 apply_cmd = git[
                     "apply",
                     "--reject",
-                    "--exclude",
-                    subproject_subdir / self.answers_relpath,
+                    f"--exclude={subproject_subdir / self.answers_relpath}",
                 ]
                 # Exclude modified files that match the skip-if-exists patterns
                 # to exclude them from the patch application.
                 for filename in skip_if_exists_files:
-                    apply_cmd = apply_cmd["--exclude", filename]
-                ignored_files = git["status", "--ignored", "--porcelain"]()
-                # returns "!! file1\n !! file2\n"
+                    apply_cmd = apply_cmd[f"--exclude={filename}"]
+                ignored_files = git["status", "-z", "--ignored", "--porcelain"]()
+                # returns "!! file1\0!! file2\0"
                 # adds `--exclude file1 --exclude file2` to `git apply` command
-                for filename in ignored_files.splitlines():
+                for filename in split_nul(ignored_files):
                     if filename.startswith("!! "):
-                        apply_cmd = apply_cmd["--exclude", filename[3:]]
-                (apply_cmd << diff)(retcode=None)
+                        filepath = filename[3:]
+                        # Don't exclude template-generated files that happen to
+                        # be gitignored — they should still be updated.
+                        # Fixes #2729, regression of #1162.
+                        if (Path(new_copy) / filepath).exists():
+                            continue
+                        apply_cmd = apply_cmd[f"--exclude={escape_git_path(filepath)}"]
+                if diff:
+                    retcode, _, stderr = (apply_cmd << diff).run(retcode=None)
+                    # 1 is expected: some hunks were rejected or some files
+                    # already exist. Above that, Git applied nothing at all.
+                    if retcode > 1:
+                        raise UserMessageError(
+                            "Git could not reapply your changes on top of the new "
+                            "template version. They are still in your Git history; "
+                            "run `git restore .` to get them back.\n"
+                            f"{indent(stderr.strip(), '    ')}"
+                        )
                 if self.conflict == "inline":
                     conflicted = []
                     old_path = Path(old_copy)
                     new_path = Path(new_copy)
                     # `--ignored` so we still find .rej files when the
                     # destination has a `*.rej` ignore rule.
-                    status = (
-                        git("status", "--porcelain", "--ignored").strip().splitlines()
-                    )
+                    status = split_nul(git("status", "-z", "--porcelain", "--ignored"))
                     for line in status:
                         # Filter merge rejections (part 1/2)
                         if not line.startswith(("?? ", "!! ")):
                             continue
                         # Remove prefix
                         fname = line[3:]
-                        # Normalize name
-                        fname = normalize_git_path(fname)
                         # Filter merge rejections (part 2/2)
                         if not fname.endswith(".rej"):
                             continue
@@ -1597,6 +1692,7 @@ class Worker:
                             "last update",
                             "-L",
                             "after updating",
+                            "--",
                             fname,
                             old_path / fname,
                             new_path / fname,
@@ -1630,12 +1726,12 @@ class Worker:
                     # and Git docs: https://git-scm.com/docs/git-update-index#_using_index_info.
                     if conflicted:
                         input_lines = []
-                        for line in (
-                            git("ls-files", "--stage", *conflicted).strip().splitlines()
+                        for line in split_nul(
+                            git("ls-files", "-z", "--stage", "--", *conflicted)
                         ):
-                            perms_sha_mode, path = line.split("\t")
+                            perms_sha_mode, path = line.split("\t", 1)
                             perms, sha, _ = perms_sha_mode.split()
-                            input_lines.append(f"0 {'0' * 40}\t{path}")
+                            input_lines.append(f"0 {'0' * len(sha)}\t{path}")
                             input_lines.append(f"{perms} {sha} 2\t{path}")
                             with suppress(ProcessExecutionError):
                                 # The following command will fail
@@ -1643,7 +1739,8 @@ class Worker:
                                 old_sha = git(
                                     "hash-object",
                                     "-w",
-                                    old_path / normalize_git_path(path),
+                                    "--",
+                                    old_path / path,
                                 ).strip()
                                 input_lines.append(f"{perms} {old_sha} 1\t{path}")
                             with suppress(ProcessExecutionError):
@@ -1652,12 +1749,13 @@ class Worker:
                                 new_sha = git(
                                     "hash-object",
                                     "-w",
-                                    new_path / normalize_git_path(path),
+                                    "--",
+                                    new_path / path,
                                 ).strip()
                                 input_lines.append(f"{perms} {new_sha} 3\t{path}")
                         (
-                            git["update-index", "--index-info"]
-                            << "\n".join(input_lines)
+                            git["update-index", "-z", "--index-info"]
+                            << "\0".join(input_lines) + "\0"
                         )()
             # Trigger recursive removal of deleted files in last template version
             _remove_old_files(subproject_top, compared)
@@ -1668,11 +1766,9 @@ class Worker:
                 self.template.migration_tasks("after", self.subproject.template)  # type: ignore[arg-type]
             )
 
-    def _git_initialize_repo(self) -> None:
-        """Initialize a git repository in the current directory."""
-        git = get_git()
-        git("init", retcode=None)
-        git("add", ".")
+    def _git_commit_all(self) -> None:
+        """Commit all files in the current directory in a git repository."""
+        get_git()("add", ".")
         self._git_commit()
 
     def _git_commit(self, message: str = "dumb commit") -> None:
@@ -1716,6 +1812,7 @@ def run_copy(
     quiet: bool = False,
     unsafe: bool = False,
     skip_tasks: bool = False,
+    ask: Sequence[str] = (),
 ) -> Worker:
     """Copy a template to a destination, from zero."""
     with Worker(
@@ -1744,6 +1841,7 @@ def run_copy(
         quiet=quiet,
         unsafe=unsafe,
         skip_tasks=skip_tasks,
+        ask=ask,
     ) as worker:
         worker.run_copy()
     return worker
@@ -1768,6 +1866,7 @@ def run_recopy(
     unsafe: bool = False,
     skip_answered: bool = False,
     skip_tasks: bool = False,
+    ask: Sequence[str] = (),
 ) -> Worker:
     """Update a subproject from its template, discarding subproject evolution."""
     with Worker(
@@ -1796,6 +1895,7 @@ def run_recopy(
         unsafe=unsafe,
         skip_answered=skip_answered,
         skip_tasks=skip_tasks,
+        ask=ask,
     ) as worker:
         worker.run_recopy()
     return worker
@@ -1822,6 +1922,7 @@ def run_update(
     unsafe: bool = False,
     skip_answered: bool = False,
     skip_tasks: bool = False,
+    ask: Sequence[str] = (),
 ) -> Worker:
     """Update a subproject, from its template."""
     with Worker(
@@ -1852,6 +1953,7 @@ def run_update(
         unsafe=unsafe,
         skip_answered=skip_answered,
         skip_tasks=skip_tasks,
+        ask=ask,
     ) as worker:
         worker.run_update()
     return worker
@@ -1925,13 +2027,24 @@ def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -
     to_rm = []
     subdirs = {}
     with suppress(NotADirectoryError, FileNotFoundError):
-        to_rm = cmp.left_only
+        to_rm = list(cmp.left_only)
         if rm_common:
-            to_rm += cmp.common_files + cmp.common_dirs
+            # `dircmp` uses `os.stat`, which follows symlinks, so a dangling
+            # symlink (e.g. one whose target directory was already removed) is
+            # classified as `common_funny` rather than as a file or directory.
+            to_rm += (
+                cmp.common_files
+                + cmp.common_dirs
+                + [name for name in cmp.common_funny if (prefix / name).is_symlink()]
+            )
         subdirs = cmp.subdirs
     # Remove files found only in old template copy
     for name in to_rm:
         target = prefix / name
+        if target.is_symlink():
+            # Remove the symlink itself without following it into its target.
+            target.unlink()
+            continue
         if target.is_file():
             target.unlink()
         else:
@@ -1943,6 +2056,8 @@ def _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -
     # Recurse
     for key, value in subdirs.items():
         subdir = prefix / key
+        if subdir.is_symlink():
+            continue
         _remove_old_files(subdir, value)
         # Remove subdir if it ends empty
         with suppress(OSError):

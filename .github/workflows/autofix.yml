@@ -8,27 +8,28 @@ permissions:
   contents: read
 
 env:
-  # renovate: datasource=github-tags depName=devbox packageName=jetify-com/devbox
-  DEVBOX_VERSION: "0.17.2"
+  # renovate: datasource=github-releases depName=mise packageName=jdx/mise extractVersion=^v(?<version>.+)$
+  MISE_VERSION: "2026.12.21"
 
 jobs:
   autofix:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-
-      # Install Devbox
-      - name: Install devbox
-        uses: jetify-com/devbox-install-action@v0.15.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          devbox-version: ${{ env.DEVBOX_VERSION }}
-          enable-cache: "true"
+          persist-credentials: false
+
+      # Install mise
+      - name: Install mise
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: ${{ env.MISE_VERSION }}
 
       # Autoformat and try to push back changes
-      - run: devbox run -- uv run pre-commit run -a --show-diff-on-failure
+      - run: prek run -a --show-diff-on-failure
         continue-on-error: true
       # HACK https://github.com/autofix-ci/action/pull/15
-      - run: devbox run -- uv run pre-commit uninstall -t pre-commit -t commit-msg
-      - uses: autofix-ci/action@v1.3
+      - run: prek uninstall -t pre-commit -t commit-msg
+      - uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a # v1.3.4
         with:
-          commit-message: "style: autoformat with pre-commit"
+          commit-message: "style: autoformat with prek"

@@ -301,8 +301,8 @@ Supported keys:
     If it is a string, it is converted to boolean using a parser similar to YAML, but
     only for boolean values. The string can be [templated](#prompt-templating).
 
-    If a question is skipped, its answer is not recorded, but its default value is
-    available in the render context.
+    If a question is skipped, its answer is not recorded, and whatever previous answer
+    was provided is discarded, but its default value is available in the render context.
 
     !!! example
 
@@ -334,6 +334,33 @@ Supported keys:
     by rendering the special `UNSET` variable, so the question's variable is undefined
     in the render context. See an example using `UNSET` in the section for `default`
     above.
+
+- **ask**: Condition that, if `false`, does not prompt the question unless explicitly
+    requested via the [`--ask` flag](#ask). For example, this is useful for reducing
+    questionnaire complexity by hiding advanced questions whose default answer is
+    appropriate for most users. If a question is skipped, its previous value, if any, is
+    retained and used. If no previous value is available, the default value, if any, is
+    used.
+
+    If it is a boolean, it is used directly.
+
+    If it is a string, it is converted to boolean using a parser similar to YAML, but
+    only for boolean values. The string can be [templated](#prompt-templating).
+
+    !!! example "Experimental feature flags"
+
+        A template may provide experimental features that most users should leave
+        disabled. Setting `ask: false` keeps the question out of the default
+        questionnaire while still allowing advanced users to be prompted for it via
+        `--ask`.
+
+        ```yaml
+        enable_experimental_feature_x:
+            type: bool
+            help: Enable experimental feature X that is not yet recommended for general use
+            default: false
+            ask: false
+        ```
 
 !!! example
 
@@ -808,6 +835,19 @@ Don't forget to read [the docs about the answers file](#the-copier-answersyml-fi
     _answers_file: .my-custom-answers.yml
     ```
 
+### `ask`
+
+- Format: `List[str]`
+- CLI flags: `--ask`
+
+Ask the matched questions, even if they would be skipped by other options such as
+[defaults](#defaults), [skip-answered](#skip_answered), or [data](#data). Names may be
+glob-style patterns.
+
+!!! info
+
+    Not supported in `copier.yml`.
+
 ### `cleanup_on_error`
 
 - Format: `bool`
@@ -889,7 +929,7 @@ questions with default answers.
     For example:
 
     ```shell
-    copier copy -fd 'python_versions=[3.10, 3.11, 3.12]'
+    copier copy -fd 'python_versions=[3.11, 3.12, 3.13]'
     ```
 
     List items are parsed according to the question's `type` and don't need to be quoted
@@ -1099,6 +1139,29 @@ Each pattern can be templated using Jinja.
     The difference with [skip_if_exists](#skip_if_exists) is that it will never be
     rendered during an update, no matter if it exists or not.
 
+    A single exclusion entry may render to multiple newline-separated patterns,
+    equivalent to a complete gitignore file including comments and blank lines.
+
+!!! example
+
+    Exclude a group of files with a single conditional block instead of guarding each
+    entry individually:
+
+    ```yaml
+    skip_ci:
+        type: bool
+
+    _exclude:
+        - |
+            {% if skip_ci %}
+            /.github/workflows/ci.yml
+            /.github/workflows/deploy.yml
+            /docs/ci/
+            {% endif %}
+    ```
+
+    When `skip_ci` is `false` the block renders empty and nothing extra is excluded.
+
 !!! info
 
     When you define this parameter in `copier.yml`, it will **replace** the default
@@ -1119,6 +1182,13 @@ Each pattern can be templated using Jinja.
     When the [`subdirectory`](#subdirectory) parameter is defined and its value is the
     path of an actual subdirectory (i.e. not `""` or `"."` or `"./"`), then the default
     value of the `exclude` parameter is `[]`.
+
+!!! info
+
+    Git metadata could make Git run arbitrary commands, so a template must never render
+    it. The Git metadata of a Git-tracked template is always skipped, and rendering any
+    other path containing a `.git` component (or a variant that some filesystems treat
+    as such, e.g. `.GIT`) that isn't excluded causes an error.
 
 !!! info
 
@@ -1267,14 +1337,16 @@ on them, so they are always installed when Copier is installed.
 
     -   [`copier_templates_extensions.TemplateExtensionLoader`](https://github.com/copier-org/copier-templates-extensions):
         enhances the extension loading mechanism to allow templates writers to put their
-        extensions directly in their templates. It also allows to modify the rendering context
-        (the Jinja variables that you can use in your templates) before
-        rendering templates, see [using a context hook](faq.md#how-can-i-alter-the-context-before-rendering-the-project).
+        extensions directly in their templates. It also allows to modify the rendering
+        context (the Jinja variables that you can use in your templates) before
+        rendering templates, see
+        [using a context hook](faq.md#how-can-i-alter-the-context-before-rendering-the-project).
     -   [`jinja_markdown.MarkdownExtension`](https://github.com/jpsca/jinja-markdown):
         provides a `markdown` tag that will render Markdown to HTML using
         [PyMdown extensions](https://facelessuser.github.io/pymdown-extensions/).
     -   [`jinja2_slug.SlugExtension`](https://pypi.org/project/jinja2-slug/#files): provides
-        a `slug` filter using [unicode-slugify](https://github.com/mozilla/unicode-slugify).
+        a `slug` filter using
+        [unicode-slugify](https://github.com/mozilla/unicode-slugify).
     -   [`jinja2_time.TimeExtension`](https://github.com/hackebrot/jinja2-time): adds a
         `now` tag that provides convenient access to the
         [arrow.now()](http://crsmithdev.com/arrow/#arrow.factory.ArrowFactory.now) API.
@@ -1658,10 +1730,10 @@ This allows you to keep separate the template metadata and the template code.
         1.  The configured template subdirectory.
         1.  Ignore instructions for projects generated with the template.
 
-    However, it is true that the value of this option can itself be templated. This would
-    let you have different templates that all use the same questionnaire, and the used
-    template would be saved as an answer. It would let the user update safely and change
-    that option in the future.
+    However, it is true that the value of this option can itself be templated. This
+    would let you have different templates that all use the same questionnaire, and the
+    used template would be saved as an answer. It would let the user update safely and
+    change that option in the future.
 
     !!! example
 
@@ -1831,10 +1903,8 @@ switch `--UNSAFE` or `--trust`.
 Imagine that the template supports updates and contains these 2 Git tags: `v1.0.0` and
 `v2.0.0a1`. Copier will copy by default `v1.0.0` unless you add `--prereleases`.
 
-<!-- prettier-ignore-start -->
 Also, if you run `copier update`, Copier would ignore
 the `v2.0.0a1` tag unless this flag is enabled.
-<!-- prettier-ignore-end -->
 
 !!! warning
 

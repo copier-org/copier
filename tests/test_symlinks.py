@@ -608,7 +608,7 @@ def test_resolve_relative_symlink_outside_template_root_raises_error(
         ForbiddenPathError,
         match=re.escape('"symlink.txt" is forbidden'),
     ):
-        run_copy(str(src), dst, defaults=True, overwrite=True, cleanup_on_error=False)
+        run_copy(str(src), dst, defaults=True, overwrite=True)
 
     assert not (dst / "symlink.txt").exists()
 
@@ -646,3 +646,126 @@ def test_resolve_absolute_symlink_outside_template_root_raises_error(
         run_copy(str(src), dst, defaults=True, overwrite=True)
 
     assert not (dst / "symlink.txt").exists()
+
+
+@pytest.mark.parametrize("preserve_symlinks", [True, False])
+def test_destination_symlink_outside_destination_root(
+    tmp_path_factory: pytest.TempPathFactory, preserve_symlinks: bool
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yaml": f"_preserve_symlinks: {preserve_symlinks}",
+            src / "file.txt": "from template",
+            dst / "other" / "target.txt": "external",
+            dst / "project" / "file.txt": Path("..") / "other" / "target.txt",
+        }
+    )
+
+    run_copy(str(src), dst / "project", overwrite=True)
+
+    assert not (dst / "project" / "file.txt").is_symlink()
+    assert (dst / "project" / "file.txt").read_text() == "from template"
+
+
+def test_update_renamed_dir_does_not_delete_symlink_target(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yml": (
+                """\
+                _preserve_symlinks: true
+
+                name:
+                    type: str
+                """
+            ),
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                """\
+                # Changes here will be overwritten by Copier
+                {{ _copier_answers|to_nice_yaml }}
+                """
+            ),
+            src / "shared" / "templates" / "file.txt": "test",
+            src / "{{ name }}" / "templates": Path("..") / "shared" / "templates",
+        }
+    )
+
+    with local.cwd(src):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+
+    run_copy(str(src), dst, data={"name": "foo"})
+
+    assert (dst / "foo" / "templates").is_symlink()
+    assert (dst / "foo" / "templates").readlink() == Path("..") / "shared" / "templates"
+    assert (dst / "foo" / "templates" / "file.txt").read_text() == "test"
+
+    with local.cwd(dst):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+
+    run_update(dst, data={"name": "bar"}, overwrite=True)
+
+    # assert not (dst / "foo").exists()
+    assert (dst / "bar" / "templates").is_symlink()
+    assert (dst / "bar" / "templates").readlink() == Path("..") / "shared" / "templates"
+    assert (dst / "bar" / "templates" / "file.txt").read_text() == "test"
+
+
+@pytest.mark.parametrize(
+    ("target_dir", "symlink_dir"),
+    [
+        # `links` sorts before `skills`, so the symlink is removed while its
+        # target still exists.
+        pytest.param("skills", "links", id="symlink-removed-before-target"),
+        # `a_skills` sorts before `z_links`, so the target directory is removed
+        # first and the dangling symlink is classified as `common_funny`.
+        pytest.param("a_skills", "z_links", id="target-removed-before-symlink"),
+    ],
+)
+def test_update_removes_deleted_symlink(
+    tmp_path_factory: pytest.TempPathFactory,
+    target_dir: str,
+    symlink_dir: str,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            src / "copier.yml": "_preserve_symlinks: true",
+            src / "{{ _copier_conf.answers_file }}.jinja": (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            src / target_dir / "foo" / "file.txt": "hello",
+            src / symlink_dir / "foo": Path("..") / target_dir / "foo",
+        }
+    )
+
+    with local.cwd(src):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+        git("tag", "1.0.0")
+
+    run_copy(str(src), dst, defaults=True, overwrite=True, vcs_ref="1.0.0")
+
+    assert (dst / symlink_dir / "foo").is_symlink()
+
+    with local.cwd(src):
+        git("rm", "-rq", f"{target_dir}/foo", f"{symlink_dir}/foo")
+        git("commit", "-m", "drop foo")
+        git("tag", "2.0.0")
+
+    with local.cwd(dst):
+        git("init")
+        git("add", "-A")
+        git("commit", "-m", "init")
+
+    run_update(dst, defaults=True, overwrite=True)
+
+    assert not (dst / target_dir / "foo").exists()
+    assert not os.path.lexists(dst / symlink_dir / "foo")

@@ -6,7 +6,7 @@ import platform
 import re
 import stat
 import sys
-from contextlib import AbstractContextManager, nullcontext as does_not_raise
+from contextlib import AbstractContextManager, nullcontext as does_not_raise, suppress
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
@@ -17,7 +17,8 @@ from unittest import mock
 
 import pytest
 import yaml
-from plumbum import CommandNotFound, local
+from plumbum import CommandNotFound, ProcessExecutionError, local
+from plumbum.machines.local import LocalMachine
 
 import copier
 from copier import run_copy
@@ -58,12 +59,12 @@ def test_copy_without_git(
 
     original_which = local.which
 
-    def fake_which(progname: Any) -> Any:
+    def fake_which(_cls: LocalMachine, progname: Any) -> Any:
         if Path(progname).name in {"git", "git.exe"}:
             raise CommandNotFound(progname, [])
         return original_which(progname)
 
-    monkeypatch.setattr(local, "which", fake_which)
+    monkeypatch.setattr(LocalMachine, "which", fake_which)
 
     # Sanity-check: the patch makes plumbum behave as if `git` is missing.
     with pytest.raises(CommandNotFound):
@@ -510,7 +511,7 @@ def test_value_with_forward_slash(tmp_path_factory: pytest.TempPathFactory) -> N
         ({"type": "str"}, 1.1, does_not_raise()),
         ({"type": "str"}, True, does_not_raise()),
         ({"type": "str"}, False, does_not_raise()),
-        ({"type": "str"}, Decimal(1.1), does_not_raise()),
+        ({"type": "str"}, Decimal("1.1"), does_not_raise()),
         ({"type": "str"}, Enum("A", ["a", "b"], type=str).a, does_not_raise()),  # type: ignore[attr-defined]
         ({"type": "str"}, Enum("A", ["a", "b"]).a, pytest.raises(ValueError)),  # type: ignore[attr-defined]
         ({"type": "str"}, object(), pytest.raises(ValueError)),
@@ -589,7 +590,7 @@ def test_value_with_forward_slash(tmp_path_factory: pytest.TempPathFactory) -> N
             {"type": "int", "choices": {"one": 1, "two": 2}},
             "3",
             pytest.raises(
-                ValueError, match="Invalid choice for 'q': 3 is not in \[1, 2\]"
+                ValueError, match=r"Invalid choice for 'q': 3 is not in \[1, 2\]"
             ),
         ),
         (
@@ -1521,3 +1522,16 @@ def test_copy_with_relative_path_to_local_git_template_through_multiple_parents(
 
     assert (dst / "test.txt").is_file()
     assert (dst / "test.txt").read_text() == "test"
+
+
+def test_git_argument_injection_via_url(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Test that a malicious Git URL does not execute shell commands."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    git("init", src)
+    git("init", dst)
+    git("-C", dst, "remote", "add", "origin", str(src))
+    with local.cwd(dst), suppress(ProcessExecutionError):
+        run_copy(f"git+--upload-pack=touch {dst / 'malicious.txt'}", dst)
+    assert not (dst / "malicious.txt").exists()

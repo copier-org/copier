@@ -307,7 +307,7 @@ def test_api_str_data(template_path: str, tmp_path: Path) -> None:
     )
 
 
-def test_cli_interatively_with_flag_data_and_type_casts(
+def test_cli_interactively_with_flag_data_and_type_casts(
     template_path: str, tmp_path: Path, spawn: Spawn
 ) -> None:
     """Assert how choices work when copier is invoked with --data interactively."""
@@ -612,5 +612,45 @@ def test_omit_answer_for_skipped_question(
     run_copy(str(src), dst, defaults=True, data={"disabled": "hello"})
     answers = load_answersfile_data(dst)
     assert answers == {"_src_path": str(src)}
+    context = yaml.safe_load((dst / "context.yml").read_text())
+    assert context == {"disabled": "hello", "disabled_with_default": "hello"}
+
+
+def test_keep_answer_for_unask_question(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            (src / "copier.yml"): (
+                """\
+                disabled:
+                    type: str
+                    ask: false
+
+                disabled_with_default:
+                    type: str
+                    default: hello
+                    ask: false
+                """
+            ),
+            (src / "{{ _copier_conf.answers_file }}.jinja"): (
+                "{{ _copier_answers|to_nice_yaml }}"
+            ),
+            (src / "context.yml.jinja"): yaml.safe_dump(
+                {
+                    "disabled": "{{ disabled }}",
+                    "disabled_with_default": "{{ disabled_with_default }}",
+                }
+            ),
+        }
+    )
+    run_copy(str(src), dst, defaults=True, data={"disabled": "hello"})
+    answers = load_answersfile_data(dst)
+    assert answers == {
+        "_src_path": str(src),
+        "disabled": "hello",
+        "disabled_with_default": "hello",
+    }
     context = yaml.safe_load((dst / "context.yml").read_text())
     assert context == {"disabled": "hello", "disabled_with_default": "hello"}
