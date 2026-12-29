@@ -216,6 +216,7 @@ def _is_bare_git_repo(path: Path) -> bool:
         and (path / "refs").is_dir()
     )
 
+
 REMOTE_URL_PREFIXES = ("http://", "https://", "git@", "git+", "gh:", "gl:", "bb:")
 
 

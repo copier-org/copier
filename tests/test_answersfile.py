@@ -552,7 +552,6 @@ def test_external_data_path_outside_destination_root_is_unsafe_on_update(
         copier.run_update(project, defaults=True, overwrite=True, unsafe=unsafe)
 
 
-
 def test_relative_template_path_stored_as_relative_when_outside_destination(
     tmp_path: Path,
 ) -> None:
@@ -579,7 +578,9 @@ def test_relative_template_path_stored_as_relative_when_outside_destination(
         os.chdir(old_cwd)
 
     answers = load_answersfile_data(project_dir)
-    assert answers["_src_path"] == os.path.relpath(str(template_dir.resolve()), str(project_dir.resolve()))
+    assert answers["_src_path"] == os.path.relpath(
+        str(template_dir.resolve()), str(project_dir.resolve())
+    )
 
 
 def test_relative_template_path_stored_as_relative_when_inside_destination(
@@ -610,7 +611,9 @@ def test_relative_template_path_stored_as_relative_when_inside_destination(
         os.chdir(old_cwd)
 
     answers = load_answersfile_data(project_dir)
-    assert answers["_src_path"] == os.path.relpath(str(hidden_template_dir.resolve()), str(project_dir.resolve()))
+    assert answers["_src_path"] == os.path.relpath(
+        str(hidden_template_dir.resolve()), str(project_dir.resolve())
+    )
 
 
 def test_absolute_template_path_stored_as_is(
@@ -630,9 +633,7 @@ def test_absolute_template_path_stored_as_is(
 
     project_dir.mkdir(exist_ok=True)
 
-    copier.run_copy(
-        str(template_dir), str(project_dir), defaults=True, overwrite=True
-    )
+    copier.run_copy(str(template_dir), str(project_dir), defaults=True, overwrite=True)
 
     answers = load_answersfile_data(project_dir)
     assert answers["_src_path"] == str(template_dir)
@@ -641,7 +642,7 @@ def test_absolute_template_path_stored_as_is(
 def test_relative_template_path_resolved_relative_to_project_root(
     tmp_path: Path,
 ) -> None:
-    """Template path resolved relative to project root on update, even if CWD is different."""
+    """Template resolved relative to project root, regardless of CWD."""
     root = tmp_path
     template_dir = root / "template"
     project_dir = root / "project"
@@ -667,7 +668,9 @@ def test_relative_template_path_resolved_relative_to_project_root(
 
     answers = load_answersfile_data(project_dir)
     # Verify it was saved as relative
-    assert answers["_src_path"] == os.path.relpath(str(template_dir.resolve()), str(project_dir.resolve()))
+    assert answers["_src_path"] == os.path.relpath(
+        str(template_dir.resolve()), str(project_dir.resolve())
+    )
 
     # Initialize project as git repository and commit answers file
     git_save(project_dir)
@@ -677,7 +680,7 @@ def test_relative_template_path_resolved_relative_to_project_root(
     other_dir.mkdir(exist_ok=True)
     try:
         os.chdir(other_dir)
-        # update should succeed because template path is resolved relative to project root
+        # Succeeds: template is resolved relative to the project root
         copier.run_update(str(project_dir), defaults=True, overwrite=True)
     finally:
         os.chdir(old_cwd)
@@ -686,7 +689,7 @@ def test_relative_template_path_resolved_relative_to_project_root(
 def test_relative_template_path_fallback_resolved_relative_to_cwd(
     tmp_path: Path,
 ) -> None:
-    """Template path fallback resolved relative to CWD if not found relative to project root."""
+    """Template falls back to CWD resolution if not found under project."""
     root = tmp_path
     template_dir = root / "template"
     project_dir = root / "project"
@@ -724,7 +727,7 @@ def test_relative_template_path_fallback_resolved_relative_to_cwd(
 
     try:
         os.chdir(root)
-        # update should succeed because fallback resolves "template" relative to CWD (root)
+        # Succeeds via the CWD fallback: "template" is relative to `root`
         copier.run_update(str(project_dir), defaults=True, overwrite=True)
     finally:
         os.chdir(old_cwd)
