@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from collections.abc import Callable, Generator
@@ -171,6 +172,39 @@ def test_data_file_parsed_by_question_type(
     answers = load_answersfile_data(dst)
     assert answers["_src_path"] == str(src)
     assert answers["question"] == "answer"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no `/dev/fd`")
+def test_data_file_accepts_fifo(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Bash process substitution passes a FIFO instead of a regular file."""
+    src, dst = map(tmp_path_factory.mktemp, ("src", "dst"))
+    build_file_tree(
+        {
+            (src / "copier.yml"): "question: {type: str}",
+            (src / "result.txt.jinja"): "{{ question }}",
+        }
+    )
+    # Like Bash, pass a pipe by its file descriptor. The data fits its buffer, so
+    # writing does not block.
+    read_fd, write_fd = os.pipe()
+    try:
+        os.write(write_fd, b"question: answer")
+        os.close(write_fd)
+        run_result = CopierApp.run(
+            [
+                "copier",
+                "copy",
+                f"--data-file=/dev/fd/{read_fd}",
+                str(src),
+                str(dst),
+                "--quiet",
+            ],
+            exit=False,
+        )
+    finally:
+        os.close(read_fd)
+    assert run_result[1] == 0
+    assert (dst / "result.txt").read_text() == "answer"
 
 
 def test_data_cli_takes_precedence_over_data_file(
@@ -414,7 +448,7 @@ Switches:
     -d, --data VARIABLE=VALUE:str   Make VARIABLE available as VALUE when
                                     rendering the template; may be given
                                     multiple times
-    --data-file PATH:ExistingFile   Load data from a YAML file
+    --data-file PATH:FileOrFIFO     Load data from a YAML file
     -f, --force                     Same as `--defaults --overwrite`.
     -g, --prereleases               Use prereleases to compare template VCS
                                     tags.
@@ -487,7 +521,7 @@ Switches:
     -d, --data VARIABLE=VALUE:str   Make VARIABLE available as VALUE when
                                     rendering the template; may be given
                                     multiple times
-    --data-file PATH:ExistingFile   Load data from a YAML file
+    --data-file PATH:FileOrFIFO     Load data from a YAML file
     -g, --prereleases               Use prereleases to compare template VCS
                                     tags.
     -l, -f, --defaults              Use default answers to questions, which

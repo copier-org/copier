@@ -65,12 +65,23 @@ from textwrap import dedent
 from typing import Literal, cast
 
 import yaml
-from plumbum import LocalPath, cli, colors
+from plumbum import LocalPath, cli, colors, local
 
 from ._main import get_update_data, run_copy, run_recopy, run_update
 from ._tools import copier_version, try_enum
 from ._types import AnyByStrDict, VcsRef
 from .errors import UnsafeTemplateError, UserMessageError
+
+
+@cli.Predicate
+def FileOrFIFO(val: str) -> LocalPath:
+    """A switch-type validator for an existing file or FIFO.
+
+    Bash process substitution, e.g. `<(echo "key: value")`, passes a FIFO.
+    """
+    if Path(val).is_fifo():
+        return local.path(val)
+    return cli.ExistingFile(val)
 
 
 def _handle_exceptions(method: Callable[[], int | None]) -> int:
@@ -194,7 +205,7 @@ class _Subcommand(cli.Application):
 
     @cli.switch(
         ["--data-file"],
-        cli.ExistingFile,
+        FileOrFIFO,
         help="Load data from a YAML file",
     )
     def data_file_switch(self, path: LocalPath) -> None:
